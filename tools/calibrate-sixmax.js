@@ -19,6 +19,7 @@
 // --maxExpl: a solve that ends above this exploitability (% pot) is not saved, and such an old sample is solved again.
 // --start: preflop solve that gives the terminals and ranges of round 1: flat (default; stays the same while samples
 //          are added, so chunked runs resume) or calibrated (uses the samples that exist).
+// Rake: --rakePct 5 --rakeCapBb 3 (part of the spot, so a raked spot has its own samples). Preflop and postflop solves both use it.
 // --dir (or --samples-dir): sample folder (default cache/realization-samples, the folder the server reads).
 // --preset <name>: spot and options from tools/presets.json ("sixmax-calibration"); flags given on the command line win.
 //
@@ -56,7 +57,7 @@ const PRESET = (() => {
 // Flag value, else preset value, else default.
 const opt = (name, def) => arg(name, PRESET[name] !== undefined ? PRESET[name] : def);
 
-const SPOT_KEYS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop'];
+const SPOT_KEYS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop', 'rakePct', 'rakeCapBb'];
 const spot = { ...(PRESET.spot || {}) };
 for (const k of SPOT_KEYS) if (arg(k) !== undefined) spot[k] = arg(k);
 // --group on the command line replaces the preset's groups (and its --groups count).
@@ -128,14 +129,16 @@ function summaryOut(md) {
 async function solveJob(t, board, label) {
   const { pot, stack, ranges, oop, ip } = t.flop;
   const t0 = Date.now();
-  const st = await postflop.solveStats({ board, pot, stack, oop, ip, ranges, targetExploitability: OPT.target, maxSeconds: OPT.maxSeconds, threads: OPT.threads });
+  // The spot's rake goes to the postflop solve too (--rakePct, --rakeCapBb), so the samples of a raked spot are raked.
+  const rake = { rakePct: P0.rakePct, rakeCapBb: P0.rakeCapBb };
+  const st = await postflop.solveStats({ board, pot, stack, oop, ip, ranges, targetExploitability: OPT.target, maxSeconds: OPT.maxSeconds, threads: OPT.threads, ...rake });
   const ms = Date.now() - t0;
   if (!(st.exploitabilityPctPot <= OPT.maxExpl)) { // not converged (time limit, busy machine): no sample
     log(`${label}: ${t.group} ${board} expl ${(+st.exploitabilityPctPot).toFixed(2)}% > ${OPT.maxExpl}%: not saved`);
     return { saved: false, expl: st.exploitabilityPctPot, ms, iterations: st.iterations };
   }
   const eq = st.rootEq ? null : { [oop]: RZ.flopEquities(board, ranges[oop], ranges[ip]), [ip]: RZ.flopEquities(board, ranges[ip], ranges[oop]) };
-  RZ.saveSample(KEY, RZ.makeSample({ terminalKey: t.key, board, pot, ranges, stats: st, oop, ip, eq, group: t.group }));
+  RZ.saveSample(KEY, RZ.makeSample({ terminalKey: t.key, board, pot, ranges, stats: st, oop, ip, eq, group: t.group, ...rake }));
   return { saved: true, expl: st.exploitabilityPctPot, ms, iterations: st.iterations };
 }
 

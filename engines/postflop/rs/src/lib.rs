@@ -253,13 +253,22 @@ pub fn build(cfg: &Value, threads: usize, t_start: f64, now_ms: &dyn Fn() -> f64
         _ => BoardState::River,
     };
 
+    // rake: postflop-solver takes min(pot * rate, cap) from the final pot at showdown and at a fold. It treats a cap of 0 as
+    // "no rake", so "no cap" (cap 0 in the config) with a rate above 0 becomes a cap no pot can reach.
+    let rake_rate = cfg["rakeRate"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+    let rake_cap = match cfg["rakeCap"].as_f64() {
+        Some(c) if c > 0.0 => c,
+        _ if rake_rate > 0.0 => 1e12,
+        _ => 0.0,
+    };
+
     // tree
     let tree_config = TreeConfig {
         initial_state,
         starting_pot: cfg["pot"].as_i64().ok_or("pot missing")? as i32,
         effective_stack: cfg["stack"].as_i64().ok_or("stack missing")? as i32,
-        rake_rate: 0.0,
-        rake_cap: 0.0,
+        rake_rate,
+        rake_cap,
         flop_bet_sizes: street_sizes(cfg, "flop")?,
         turn_bet_sizes: street_sizes(cfg, "turn")?,
         river_bet_sizes: street_sizes(cfg, "river")?,

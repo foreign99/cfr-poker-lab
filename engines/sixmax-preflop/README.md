@@ -55,6 +55,9 @@ Node ids are the action path: `F` fold, `C` call, `X` check, `R<to>` raise, `A` 
 - Rake is part of the spot key (calibration samples belong to a raked or an unraked spot, not both) and of the
   cache key. With no rake the spot key is the same as before.
 - Tests: `node engines/sixmax-preflop/test-rake.js`.
+- Calibration of a raked spot: `tools/calibrate-sixmax.js --rakePct 5 --rakeCapBb 3 ...` runs the postflop solves with the same rake and
+  saves the samples under the raked spot key. A sample records its rake and `potNet` (the pot minus the rake taken at the flop
+  terminal), and R is measured against `potNet`, because the preflop engine shares out `potNet`.
 
 ## Calibrated realization (per hand, per group)
 

@@ -54,6 +54,8 @@ const params = [
   { name: 'targetExploitability', type: 'number', default: DEFAULTS.targetExploitability, min: 0, max: 100, label: 'Target exploitability (% pot)' },
   { name: 'maxSeconds', type: 'number', default: DEFAULTS.maxSeconds, min: 1, max: 7200, label: 'Max seconds' },
   { name: 'threads', type: 'number', default: DEFAULTS.threads, min: 1, max: 64, label: 'Threads' },
+  { name: 'rakePct', type: 'number', default: 0, min: 0, max: 10, label: 'Rake (% of the final pot; 0 = none)' },
+  { name: 'rakeCapBb', type: 'number', default: 0, min: 0, max: 100, label: 'Rake cap (bb; 0 = no cap)' },
 ];
 
 const SIZE_KEYS = [];
@@ -93,6 +95,9 @@ function normalizeParams(q = {}) {
   P.compressAboveMB = num(q.compressAboveMB, 0, 64000, DEFAULTS.compressAboveMB);
   P.compress = q.compress === true || q.compress === 'true' ? true : q.compress === false || q.compress === 'false' ? false : 'auto';
   P.equity = q.equity !== false && q.equity !== 'false';
+  // Rake (Open GTO patch): min(pot * rakePct / 100, rakeCapBb) taken from the final pot, at showdown and at a fold.
+  P.rakePct = num(q.rakePct, 0, 10, 0);
+  P.rakeCapBb = num(q.rakeCapBb, 0, 100, 0);
   let ranges = q.ranges;
   if (typeof ranges === 'string') { try { ranges = JSON.parse(ranges); } catch { ranges = null; } }
   const pick = (pos, str, def) => {
@@ -126,6 +131,7 @@ function solverConfig(P, mode) {
   return {
     mode, scale: SCALE, board, ranges, sizes, donk: { turn: donk, river: donk },
     pot: Math.round(P.pot * SCALE), stack: Math.round(P.stack * SCALE),
+    rakeRate: P.rakePct / 100, rakeCap: Math.round(P.rakeCapBb * SCALE),
     raiseCap: P.raiseCap, addAllin: P.allinSpr, forceAllin: P.forceAllinSpr, merge: P.mergeThreshold,
     iterations: P.iterations, targetExploitability: P.targetExploitability, maxSeconds: P.maxSeconds,
     threads: P.threads, maxMemoryMB: P.maxMemoryMB, compressAboveMB: P.compressAboveMB, compress: P.compress, equity: P.equity,

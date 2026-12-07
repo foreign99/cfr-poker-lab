@@ -85,6 +85,7 @@ process, so `index.js` and the node format are the same. Build it with `tools/bu
 | `mergeThreshold` | 0.1 | merges close bet sizes (PioSOLVER rule) |
 | `iterations`, `targetExploitability`, `maxSeconds` | 1000, 0.5, 600 | the solve stops at the first limit |
 | `threads` | 8 (capped at the CPU count) | |
+| `rakePct`, `rakeCapBb` | 0, 0 | rake: `min(pot * rakePct / 100, rakeCapBb)` of the final pot, taken at a showdown and at a fold (postflop-solver's rule). `rakeCapBb` 0 = no cap. Used by `tools/calibrate-sixmax.js --rakePct --rakeCapBb`. Test: `node engines/postflop/test-rake.js` |
 | `maxMemoryMB`, `compressAboveMB`, `compress` | 8000, 1000, `auto` | the solve stops with an error above `maxMemoryMB` (browser: 3600, `compress` true) |
 | `equity` | true | per-hand `equity` in each node |
 
@@ -156,5 +157,5 @@ Browser and native give the same iterations, exploitability, EVs and root strate
 - `players[].invested` supposes that both players put the same amount in preflop.
 - Each finished solve keeps a process with its tree in memory (1.6 GB for a default flop) until the
   server disposes it. The server keeps up to 4 solves, so up to ~6.5 GB for 4 flop solves.
-- No disk cache. No rake, no bunching, no node locking (postflop-solver can do these).
+- No disk cache. No bunching, no node locking (postflop-solver can do these). Rake: see the params `rakePct` and `rakeCapBb`.
 - The first solve needs network access once (cargo fetches postflop-solver from GitHub and crates.io).
