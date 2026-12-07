@@ -31,6 +31,7 @@ fn now_ms() -> f64 {
     T0.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
+#[cfg(unix)]
 fn peak_rss_bytes() -> u64 {
     unsafe {
         let mut ru: libc::rusage = std::mem::zeroed();
@@ -43,8 +44,45 @@ fn peak_rss_bytes() -> u64 {
     }
 }
 
-fn main() {
-    // Exit when the parent (Node) dies, even if it was killed with SIGKILL: no orphan solver processes.
+// Windows: peak working set of this process (the same idea as ru_maxrss), from kernel32. No extra crate.
+#[cfg(windows)]
+fn peak_rss_bytes() -> u64 {
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
+    }
+    unsafe {
+        let mut c: ProcessMemoryCounters = std::mem::zeroed();
+        c.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) != 0 { c.peak_working_set_size as u64 } else { 0 }
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn peak_rss_bytes() -> u64 {
+    0
+}
+
+// Exit when the parent (Node) dies, even if it was killed with SIGKILL: no orphan solver processes.
+// Unix only (getppid changes when the parent dies). On Windows there is no such check: in "full" mode the process
+// ends when stdin closes; in "stats" mode it ends when its solve ends (maxSeconds), so a killed parent can leave
+// a solve running until then.
+#[cfg(unix)]
+fn exit_when_parent_dies() {
     let parent = unsafe { libc::getppid() };
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(500));
@@ -52,6 +90,13 @@ fn main() {
             std::process::exit(2);
         }
     });
+}
+
+#[cfg(not(unix))]
+fn exit_when_parent_dies() {}
+
+fn main() {
+    exit_when_parent_dies();
     let stdin = io::stdin();
     let mut lines = stdin.lock().lines();
     let first = match lines.next() {
