@@ -102,7 +102,7 @@ function allNodes(r) {
   check('calibration info: flat, groups sorted by reach', !!cal && cal.source === 'flat' && cal.groups.length === 45 && cal.terminals.length === 12
     && cal.groups[0].mass >= cal.groups[1].mass && /^flat/.test(r.stats.realization), cal && `${cal.groups[0].name} ${cal.groups[0].mass}; ${r.stats.realization}`);
   const solveKey = { ...eng.normalizeParams({}) }; delete solveKey.maxSeconds; delete solveKey.realization;
-  check('cache file without samples = the old key', path.basename(eng.cacheFile({}, null)) === `sixmax-preflop-${sha1(JSON.stringify({ v: 5, P: solveKey })).slice(0, 16)}.json`);
+  check('cache file without samples = the old key', path.basename(eng.cacheFile({}, null)) === `sixmax-preflop-${sha1(JSON.stringify({ v: 6, P: solveKey })).slice(0, 16)}.json`);
 
   const IT = 100;
   const same = (a, b) => { if (a.length !== b.length) return Infinity; let d = 0; for (let i = 0; i < a.length; i++) if (!(a[i] === b[i] || (a[i] !== a[i] && b[i] !== b[i]))) d++; return d; };

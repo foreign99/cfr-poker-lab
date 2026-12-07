@@ -35,6 +35,7 @@ test:
     docker run --rm --tmpfs /app/cache:uid=1000,gid=1000 {{image}} sh -c '\
       node engines/hu-preflop/test.js && \
       node engines/sixmax-preflop/test.js && \
+      node engines/sixmax-preflop/test-rake.js && \
       node engines/postflop-js/test.js && \
       node engines/postflop/test.js'
 

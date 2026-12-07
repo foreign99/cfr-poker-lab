@@ -41,6 +41,21 @@ Node ids are the action path: `F` fold, `C` call, `X` check, `R<to>` raise, `A` 
   opponent in 3-way pots, each other player's hand is conditioned only on the hero's hand
   (independent of the other opponents). Folded players' ranges are included this way.
 
+## Rake (`rakePct`, `rakeCapBb`)
+
+- Default 0 and 0: no rake, the result is bit-identical to the engine before rake existed.
+- Never taken from a pot that ends in a fold. Taken from every pot that sees a flop (heads-up or 3-way) and
+  from all-in pots called before the flop (online rooms rake them).
+- The pot shared out is `pot - min(pot * rakePct / 100, rakeCapBb)` (no cap when `rakeCapBb` is 0). Each player's
+  own contribution is still deducted in full; only the amount won shrinks. The pot includes the blinds.
+- With rake the six root values add up to minus the expected rake (`stats.rakeTakenBb`), not to zero. (Without
+  rake they add up to a small positive residual, about +0.05 bb, from the card-removal approximations.)
+- Exploitability is unchanged in meaning: the mean over players of (best-response value minus current value),
+  each measured alone. It never assumed zero-sum.
+- Rake is part of the spot key (calibration samples belong to a raked or an unraked spot, not both) and of the
+  cache key. With no rake the spot key is the same as before.
+- Tests: `node engines/sixmax-preflop/test-rake.js`.
+
 ## Calibrated realization (per hand, per group)
 
 Param `realization` (`calibrated` default, or `flat`). Each heads-up flop terminal belongs to a realization group:

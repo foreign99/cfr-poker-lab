@@ -123,7 +123,8 @@ class Core {
         // n.kIp / n.kOop: the calibrated group matrices of this terminal (set in worker.js), else flat R.
         const kind = n.terminal.type === 'showdown' ? 0 : p === n.order[1] ? n.kIp || 1 : n.kOop || 2;
         const A = this.A(reach[o], kind), B = this.B(reach[o]);
-        const pr = n.pot, ip = n.inv[p];
+        // pr = pot shared out (the pot minus rake); ip = what p put in, deducted in full.
+        const pr = n.potNet, ip = n.inv[p];
         const V = out.V[p], M = out.M[p];
         for (let h = 0; h < H; h++) { const m = F[h] * B[h]; M[h] = m; V[h] = F[h] * (pr * A[h] - ip * B[h]); }
       }
@@ -137,7 +138,7 @@ class Core {
       let num = 0, den = 0;
       for (let j = 0; j < H; j++) { const w = PRIOR[j] * r1[j]; num += w * A2[j]; den += w * B2[j]; }
       const e12 = den > 0 ? num / den : 0.5;
-      const pot = n.pot, ip = n.inv[p];
+      const pot = n.potNet, ip = n.inv[p]; // pot shared out (minus rake)
       const R0 = n.R[k], R1 = n.R[(k + 1) % 3], R2 = n.R[(k + 2) % 3];
       const V = out.V[p], M = out.M[p];
       for (let h = 0; h < H; h++) {

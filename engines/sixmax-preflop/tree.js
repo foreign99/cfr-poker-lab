@@ -30,6 +30,10 @@ function normalizeParams(raw = {}) {
     coldCalls: bool(raw.coldCalls, true),
     sbLimp: bool(raw.sbLimp, false),
     maxPlayers: Math.round(num(raw.maxPlayers, 2, 3, 3)),
+    // Rake (Open GTO patch): rakePct % of the pot, at most rakeCapBb big blinds (0 = no cap), taken only when a
+    // flop is seen or an all-in is called before the flop. Never taken from a pot that ends in a fold. 0 = no rake.
+    rakePct: num(raw.rakePct, 0, 10, 0),
+    rakeCapBb: num(raw.rakeCapBb, 0, 10, 0),
     rIp: num(raw.rIp, 0.5, 1.5, 1.0),
     rOop: num(raw.rOop, 0.5, 1.5, 0.88),
     realization: raw.realization === 'flat' ? 'flat' : 'calibrated',
@@ -183,6 +187,13 @@ function buildTree(P) {
     n.toCall = n.toAct >= 0 ? r2(s.cur - s.bet[n.toAct]) : 0;
     // Only option is Fold (player cap reached): the solver keeps the node, the UI skips it.
     n.forced = !n.terminal && n.actions.length === 1;
+    // Rake: every terminal that is not a fold. n.potNet is the pot that is shared out. Without rake potNet === pot.
+    n.rake = 0;
+    if (n.terminal && n.terminal.type !== 'fold' && P.rakePct > 0) {
+      const pct = (n.pot * P.rakePct) / 100;
+      n.rake = P.rakeCapBb > 0 ? Math.min(pct, P.rakeCapBb) : pct;
+    }
+    n.potNet = n.pot - n.rake;
     if (n.terminal && n.terminal.type !== 'fold') {
       const order = n.active.slice().sort((a, b) => POST[a] - POST[b]);
       const last = order[order.length - 1];
@@ -214,11 +225,16 @@ function terminalName(group, history) {
   return `${group} (${short})`;
 }
 
-// Spot key: the params that define the tree (not R, iterations or time). Realization samples belong to one spot.
-const SPOT_PARAMS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers'];
+// Spot key: the params that define the tree and its payoffs (not R, iterations or time). Realization samples belong
+// to one spot. Rake changes the payoffs, so it is part of the spot. With no rake the rake params are left out of
+// the hashed list, so the key (and the calibration samples saved under it) is the same as before rake existed.
+const SPOT_PARAMS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rakePct', 'rakeCapBb'];
+const RAKE_PARAMS = ['rakePct', 'rakeCapBb'];
 function spotKey(raw) {
   const P = normalizeParams(raw);
-  return '6max-' + sha1(JSON.stringify(SPOT_PARAMS.map((k) => P[k]))).slice(0, 12);
+  const raked = RAKE_PARAMS.some((k) => P[k] > 0);
+  const keys = raked ? SPOT_PARAMS : SPOT_PARAMS.filter((k) => !RAKE_PARAMS.includes(k));
+  return '6max-' + sha1(JSON.stringify(keys.map((k) => P[k]))).slice(0, 12);
 }
 
 module.exports = { POS, POST, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };

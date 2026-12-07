@@ -179,6 +179,13 @@ async function masterMain() {
   Atomics.store(ctrl, C_GEN, ++gen); Atomics.notify(ctrl, C_GEN);
   waitDone(nThreads - 1);
   for (const out of await Promise.all(dumps)) for (const [idx, d] of out) evalData.set(idx, d);
+  // Expected rake per deal (bb): reach mass of each raked terminal times its rake.
+  let rakeTaken = 0;
+  for (const n of nodes) { const d = evalData.get(n.idx); if (d && d.ranges && n.rake > 0) rakeTaken += n.rake * d.mass; }
+  // Exploitability = the mean over the 6 players of (best-response value - current value). Each player's gain is
+  // measured on its own, against the others' average strategies, so this stays valid when the game is not
+  // zero-sum (rake, and the small approximation residual already present without rake). It is not 2 x one
+  // player's gain, and no step assumes the values add up to zero.
   let expl = 0;
   const gains = [];
   for (let b = 0; b < 6; b++) {
@@ -226,6 +233,7 @@ async function masterMain() {
     exploitabilityPctPot: (100 * (expl / 6)) / rootPot,
     exploitabilityBb: expl / 6,
     brGainBb: Object.fromEntries(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].map((p, i) => [p, +gains[i].toFixed(4)])),
+    rakeTakenBb: +rakeTaken.toFixed(5), // expected rake per deal; with rake on, the six values add up to about minus this
     evBb: Object.fromEntries(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].map((p, i) => [p, +ev[i].toFixed(4)])),
     ms: Date.now() - t0,
     solveMs,

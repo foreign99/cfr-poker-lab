@@ -8,7 +8,7 @@ const { className } = require('../../lib/equity');
 const { POS, normalizeParams, buildTree, spotKey } = require('./tree');
 const realization = require('../../lib/realization');
 
-const VERSION = 5;
+const VERSION = 6; // 6: rakePct / rakeCapBb added (a rake-free solve is unchanged, but files are not shared with v5)
 const CACHE = path.join(__dirname, '..', '..', 'cache');
 const H = 169;
 
@@ -24,6 +24,8 @@ const params = [
   { name: 'coldCalls', type: 'boolean', default: true, label: 'Allow cold calls' },
   { name: 'sbLimp', type: 'boolean', default: false, label: 'Allow SB limp' },
   { name: 'maxPlayers', type: 'number', default: 3, min: 2, max: 3, step: 1, label: 'Max players in a single-raised pot' },
+  { name: 'rakePct', type: 'number', default: 0, min: 0, max: 10, step: 0.5, label: 'Rake (% of the pot, taken only when a flop is seen or an all-in is called; 0 = none)' },
+  { name: 'rakeCapBb', type: 'number', default: 0, min: 0, max: 10, step: 0.5, label: 'Rake cap (bb, 0 = no cap)' },
   { name: 'rIp', type: 'number', default: 1.0, min: 0.5, max: 1.5, step: 0.01, label: 'Equity realization IP' },
   { name: 'rOop', type: 'number', default: 0.88, min: 0.5, max: 1.5, step: 0.01, label: 'Equity realization OOP' },
   { name: 'realization', type: 'select', options: ['calibrated', 'flat'], default: 'calibrated', label: 'Realization (calibrated = per hand, measured by postflop solves, per group; flat R where a group has no samples)' },
@@ -101,6 +103,7 @@ function wrap(P, tree, offs, data, stats, mass, table) {
   const sk = spotKey(P);
   const note = 'Preflop only. Flop = pot * equity * R (R IP ' + P.rIp + ', OOP ' + P.rOop + ')'
     + (calib.size ? `; per-hand R measured by postflop solves in ${calib.size} group${calib.size === 1 ? '' : 's'} (${table.info})` : '') + '. '
+    + (P.rakePct > 0 ? `Rake ${P.rakePct}%${P.rakeCapBb > 0 ? ` capped at ${P.rakeCapBb}bb` : ''} on pots that see a flop or an all-in call; the pot minus rake is shared by equity. ` : '')
     + 'Shares normalized to the pot (zero-sum). Card removal: exact between two hands, folded players and 3-way pots approximated. '
     + 'Max ' + P.maxPlayers + ' players in a single-raised pot, heads-up in 3-bet+ pots; 5-bet = allin.';
   stats = { ...stats, spotKey: sk, calibration: calibrationInfo(P, tree, mass, table) };
