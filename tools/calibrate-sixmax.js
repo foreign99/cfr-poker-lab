@@ -135,11 +135,11 @@ async function solveJob(t, board, label) {
   const ms = Date.now() - t0;
   if (!(st.exploitabilityPctPot <= OPT.maxExpl)) { // not converged (time limit, busy machine): no sample
     log(`${label}: ${t.group} ${board} expl ${(+st.exploitabilityPctPot).toFixed(2)}% > ${OPT.maxExpl}%: not saved`);
-    return { saved: false, expl: st.exploitabilityPctPot, ms, iterations: st.iterations };
+    return { saved: false, expl: st.exploitabilityPctPot, ms, iterations: st.iterations, peakMB: st.peakRssMB };
   }
   const eq = st.rootEq ? null : { [oop]: RZ.flopEquities(board, ranges[oop], ranges[ip]), [ip]: RZ.flopEquities(board, ranges[ip], ranges[oop]) };
   RZ.saveSample(KEY, RZ.makeSample({ terminalKey: t.key, board, pot, ranges, stats: st, oop, ip, eq, group: t.group, ...rake }));
-  return { saved: true, expl: st.exploitabilityPctPot, ms, iterations: st.iterations };
+  return { saved: true, expl: st.exploitabilityPctPot, ms, iterations: st.iterations, peakMB: st.peakRssMB };
 }
 
 // --jobs plan.json --shard i/n: solve this shard's jobs of the plan. No preflop solve.
@@ -156,7 +156,7 @@ async function runShard() {
     const t = { key: j.key, ...plan.terminals[j.key] };
     const r = await solveJob(t, j.board, label);
     rows.push({ group: t.group, board: j.board, ...r });
-    log(`${label}: ${k + 1}/${jobs.length} ${t.group} ${j.board} expl ${(+r.expl).toFixed(2)}% (${(r.ms / 1000).toFixed(0)} s)${r.saved ? '' : ' not saved'}`);
+    log(`${label}: ${k + 1}/${jobs.length} ${t.group} ${j.board} expl ${(+r.expl).toFixed(2)}% (${(r.ms / 1000).toFixed(0)} s, ${r.iterations} it, peak ${r.peakMB} MB)${r.saved ? '' : ' not saved'}`);
   }
   const wallS = (Date.now() - tStart) / 1000;
   if (left) log(`${label}: budget reached, ${left} jobs left for a later run`);
@@ -237,7 +237,7 @@ async function runShard() {
       done++;
       const el = (Date.now() - t0) / 1000;
       log(`round ${round}: ${done}/${jobs.length} ${t.group} ${board} expl ${(+r.expl).toFixed(2)}% ` +
-        `(${(r.ms / 1000).toFixed(0)} s) | elapsed ${(el / 60).toFixed(1)} min, left ~${((el / done) * (jobs.length - done) / 60).toFixed(0)} min`);
+        `(${(r.ms / 1000).toFixed(0)} s, ${r.iterations} it, peak ${r.peakMB} MB) | elapsed ${(el / 60).toFixed(1)} min, left ~${((el / done) * (jobs.length - done) / 60).toFixed(0)} min`);
     });
     if (skipped) log(`round ${round}: budget reached, ${skipped} solves left for a later run`);
     if (failed) log(`round ${round}: ${failed} solves above ${OPT.maxExpl}% pot, not saved`);
