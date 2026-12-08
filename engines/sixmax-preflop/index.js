@@ -4,7 +4,7 @@
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { sha1, toBase64, fromBase64, files } = require('../../lib/platform');
-const { className } = require('../../lib/equity');
+const { className, COMBOS } = require('../../lib/equity');
 const { POS, normalizeParams, buildTree, spotKey } = require('./tree');
 const realization = require('../../lib/realization');
 
@@ -36,11 +36,15 @@ const params = [
 // At most one 6-max solve at a time (it uses up to 4 threads).
 let chain = Promise.resolve();
 
-// Calibration table of a spot (lib/realization.js, from cache/realization-samples/<spotKey>/), or null.
+// Calibration table of a spot (lib/realization.js), or null: the newest damped table of the samples folder
+// (<spotKey>/damped/rNN.json) if there is one, else the table built from the samples
+// (cache/realization-samples/<spotKey>/).
 function loadTable(P) {
   if (P.realization !== 'calibrated') return null;
-  try { return realization.buildGroupTable(spotKey(P), { rIp: P.rIp, rOop: P.rOop }); }
-  catch (e) { console.error('sixmax-preflop: realization table failed:', e.message); return null; }
+  try {
+    const key = spotKey(P);
+    return realization.loadDampedTable(key) || realization.buildGroupTable(key, { rIp: P.rIp, rOop: P.rOop });
+  } catch (e) { console.error('sixmax-preflop: realization table failed:', e.message); return null; }
 }
 
 // Groups of the table that exist in this tree, as the worker wants them: [{ group, ip: [169 R], oop: [169 R] }].
@@ -71,7 +75,7 @@ function calibrationInfo(P, tree, mass, table) {
   }).sort((a, b) => (b.mass || 0) - (a.mass || 0));
   return {
     mode: P.realization, spotKey: spotKey(P),
-    source: table ? 'samples' : 'flat',
+    source: table ? (table.damped ? 'damped' : 'samples') : 'flat',
     table: table ? table.version : null,
     info: table ? table.info : null,
     terminals: groups.filter((g, i) => i < SHOW_GROUPS || g.flops > 0),
@@ -175,7 +179,7 @@ function wrap(P, tree, offs, data, stats, mass, table) {
 async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   const P = normalizeParams(raw);
   const tree = buildTree(P);
-  // opts.table: a group table to use instead of the samples (tests); null = flat.
+  // opts.table: an explicit group table (a damped or measured table) that replaces loadTable; null = flat.
   const table = opts.table !== undefined ? opts.table : loadTable(P);
   const calib = calibList(tree, table);
   const file = cacheFile(P, calib.length ? table : null);
@@ -204,6 +208,23 @@ async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   } finally { release(); }
 }
 
+// RFI of a solution: share of hands (combos) that do not fold at the root, per seat UTG, HJ, CO, BTN, SB, in %
+// (2 decimals). Walks the first action (fold) of each seat to the next.
+function rfi(sol) {
+  const idx = {};
+  for (let i = 0; i < H; i++) idx[className(i)] = i;
+  const out = {};
+  let id = sol.root;
+  for (const pos of ['UTG', 'HJ', 'CO', 'BTN', 'SB']) {
+    const n = sol.getNode(id);
+    let tot = 0, fold = 0;
+    for (const [h, d] of Object.entries(n.hands)) { const c = COMBOS[idx[h]].length * d.weight; tot += c; fold += c * d.strategy[0]; }
+    out[pos] = +(tot > 0 ? 100 * (1 - fold / tot) : 0).toFixed(2);
+    id = n.actions[0].child;
+  }
+  return out;
+}
+
 // Cache file. Without calibrated groups the key is the one of the flat engine before calibration existed (same
 // result, same file); with groups it adds the table version, so new samples give a new entry.
 function cacheFile(raw, table) {
@@ -214,4 +235,4 @@ function cacheFile(raw, table) {
   return path.join(CACHE, `sixmax-preflop-${sha1(JSON.stringify(key)).slice(0, 16)}.json`);
 }
 
-module.exports = { kind: 'sixmax-preflop', title: '6-max preflop', params, solve, normalizeParams, spotKey, loadTable, cacheFile };
+module.exports = { kind: 'sixmax-preflop', title: '6-max preflop', params, solve, normalizeParams, spotKey, loadTable, cacheFile, rfi };
