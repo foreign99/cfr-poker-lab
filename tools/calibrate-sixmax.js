@@ -15,18 +15,22 @@
 //
 // Usage: node tools/calibrate-sixmax.js [--dir <samples dir>] [spot: --stack 100 --ante 0 --open 0 ...]
 //        [--groups 8 | --group "3BP CO vs BB,4BP CO vs BB"] [--terms 1] [--flops 20] [--rounds 1]
-//        [--parallel 1] [--threads 4] [--target 1] [--maxSeconds 300] [--maxExpl 3] [--budgetMin 0] [--iterations 1000] [--start flat] [--dry]
+//        [--parallel 1] [--threads 4] [--target 1] [--maxSeconds 300] [--maxExpl 3] [--budgetMin 0] [--iterations 1000] [--start flat] [--dry] [--damp [alpha]]
 // --maxExpl: a solve that ends above this exploitability (% pot) is not saved, and such an old sample is solved again.
 // --start: preflop solve that gives the terminals and ranges of round 1: flat (default; stays the same while samples
 //          are added, so chunked runs resume) or calibrated (uses the samples that exist).
+// --damp [alpha]: after each complete round (not stopped by --budgetMin) blend that round's samples into the damped table
+//          (tools/damp-table.js runDamp, alpha default 0.5) so the next preflop solve and the final solve use it. Needs --start calibrated
+//          for rounds that continue a loop. Not with --plan or --jobs (the workflow runs tools/damp-table.js after the merge).
 // Rake: --rakePct 5 --rakeCapBb 3 (part of the spot, so a raked spot has its own samples). Preflop and postflop solves both use it.
 // --dir (or --samples-dir): sample folder (default cache/realization-samples, the folder the server reads).
 // --preset <name>: spot and options from tools/presets.json ("sixmax-calibration"); flags given on the command line win.
 //
 // Batch runs on many machines (.github/workflows/precompute.yml):
 //   --plan plan.json [--force]   round 1 without solves: pick the terminals and write the missing jobs (board x
-//                                terminal, sorted by group) with their spots to plan.json. --force: also jobs whose
-//                                sample exists. No final preflop solve.
+//                                terminal, sorted by group) with their spots to plan.json, plus the RFI of its preflop
+//                                solve (rfi), the table that solve used (table: { version, round }; round 0 = no damped
+//                                table) and its iterations. --force: also jobs whose sample exists. No final preflop solve.
 //   --jobs plan.json --shard i/n solve shard i of n of the plan's jobs (round robin, lib/shard.js), save the samples,
 //                                no preflop solve. --budgetMin works the same.
 // With env GITHUB_STEP_SUMMARY, the time per flop goes into the job summary.
@@ -41,10 +45,11 @@ const dirArg = arg('dir') || arg('samples-dir');
 if (dirArg) process.env.REALIZATION_SAMPLES_DIR = path.resolve(String(dirArg));
 
 const { flopSubset } = require('../lib/flops');
-const { COMBOS, className } = require('../lib/equity');
+const { className } = require('../lib/equity');
 const six = require('../engines/sixmax-preflop');
 const postflop = require('../lib/postflop');
 const RZ = require('../lib/realization');
+const { runDamp } = require('./damp-table');
 const { parseShard, shardSlice } = require('../lib/shard');
 
 const PRESET = (() => {
@@ -70,6 +75,7 @@ const OPT = {
   start: String(opt('start', 'flat')), dry: !!arg('dry', false),
   plan: arg('plan') ? String(arg('plan')) : null, jobs: arg('jobs') ? String(arg('jobs')) : null, force: !!arg('force', false),
   shard: parseShard(arg('shard')),
+  damp: arg('damp') ? (arg('damp') === true ? RZ.DAMP_ALPHA : Number(arg('damp'))) : null,
 };
 if (OPT.plan || OPT.jobs) OPT.rounds = 1;
 
@@ -78,17 +84,17 @@ const KEY = six.spotKey(P0);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const IDX = {}; for (let i = 0; i < 169; i++) IDX[className(i)] = i;
 
-function freqs(n) {
-  let tot = 0; const acts = n.actions.map(() => 0);
-  for (const [h, d] of Object.entries(n.hands)) { const c = COMBOS[IDX[h]].length * d.weight; tot += c; d.strategy.forEach((s, a) => { acts[a] += c * s; }); }
-  return acts.map((x) => (tot > 0 ? x / tot : 0));
+function summary(sol, label) {
+  const r = six.rfi(sol);
+  const rfi = Object.keys(r).map((pos) => `${pos} ${r[pos].toFixed(1)}%`);
+  log(`${label}: RFI ${rfi.join(', ')} | exploitability ${sol.stats.exploitabilityPctPot.toFixed(3)}% pot | ${sol.stats.realization}`);
 }
 
-function summary(sol, label) {
-  let id = sol.root;
-  const rfi = [];
-  for (const pos of ['UTG', 'HJ', 'CO', 'BTN', 'SB']) { const n = sol.getNode(id); rfi.push(`${pos} ${(100 * (1 - freqs(n)[0])).toFixed(1)}%`); id = n.actions[0].child; }
-  log(`${label}: RFI ${rfi.join(', ')} | exploitability ${sol.stats.exploitabilityPctPot.toFixed(3)}% pot | ${sol.stats.realization}`);
+// The table a calibrated preflop solve of this spot uses: { version, round } (round 0: no damped table), or null (flat).
+function tableRef(base) {
+  if (base === 'flat') return { version: null, round: 0 };
+  const t = six.loadTable({ ...P0, realization: 'calibrated' });
+  return t ? { version: t.version, round: t.damped ? t.damped.round : 0 } : { version: null, round: 0 };
 }
 
 // All heads-up flop terminals of a solve: [{ key, group, name, flop, mass }].
@@ -184,6 +190,7 @@ async function runShard() {
     const base = round === 1 && OPT.start !== 'calibrated' ? 'flat' : 'calibrated';
     const sol = await six.solve({ ...spot, iterations: OPT.iterations, realization: base }, () => {});
     summary(sol, `round ${round} preflop (${base})`);
+    const parent = tableRef(base);
     const terms = flopTerminals(sol);
     const gm = new Map();
     for (const t of terms) { const g = gm.get(t.group) || { group: t.group, mass: 0, terms: [] }; g.mass += t.mass; g.terms.push(t); gm.set(t.group, g); }
@@ -222,7 +229,7 @@ async function runShard() {
     if (OPT.plan) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { group: t.group, name: t.name, mass: t.mass, flop: t.flop }]));
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
-        done: chosen.length * flops.length - jobs.length, terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
+        done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));
       log(`plan: ${jobs.length} jobs to solve, ${plan.done} samples already current; written to ${OPT.plan}`);
       process.exit(0);
@@ -252,6 +259,11 @@ async function runShard() {
     }
     log(`round ${round}: table ${table ? table.version + ' (' + table.info + ')' : 'none'}`);
     if (skipped) { stopped = true; break; }
+    if (OPT.damp !== null) {
+      const terminals = Object.fromEntries(chosen.map((t) => [t.key, { flop: t.flop }]));
+      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations });
+      log(`round ${round}: damped table r${String(r.round).padStart(2, '0')} saved, ${r.file}`);
+    }
   }
   if (!OPT.dry && !stopped && !OPT.shard) summary(await six.solve({ ...spot, iterations: OPT.iterations }, () => {}), 'final preflop (calibrated)');
   log(`done in ${((Date.now() - tStart) / 60e3).toFixed(1)} min`);
