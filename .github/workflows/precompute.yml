@@ -11,6 +11,10 @@ name: Precompute
 # sixmax-calibration rounds: start "flat" is round 1 (a second run of the same input finds nothing missing). Start
 # "calibrated" takes the ranges from the preflop solve with the samples in the data, so each run is one more round
 # and solves every flop again; it needs "force" off, since force starts without the data.
+# Input "damp" (sixmax-calibration, start calibrated): after the merge, tools/damp-table.js blends this round's samples
+# into the damped table of the spot (realization-samples/<spotKey>/damped/rNN.json) that the next round and the chart
+# export use. It refuses (the merge fails, nothing is published) when too few flops were solved. Every publish also
+# keeps a copy of its data as cfr-data-run<N>.tar.gz, so each round's samples stay recoverable.
 # See CONTRACT.md, "Precomputed data".
 on:
   workflow_dispatch:
@@ -75,6 +79,10 @@ on:
         description: Solve everything again, also what the data has already
         type: boolean
         default: false
+      damp:
+        description: "sixmax-calibration (start calibrated): blend this round into the damped table of the spot (tools/damp-table.js)"
+        type: boolean
+        default: false
       publish:
         description: Replace the assets of the release "data"
         type: boolean
@@ -84,12 +92,15 @@ on:
       - .github/workflows/precompute.yml
       - tools/flop-report.js
       - tools/calibrate-sixmax.js
+      - tools/damp-table.js
+      - tools/damp-table.test.js
       - tools/precompute-plan.js
       - tools/merge-data.js
       - tools/fetch-data.js
       - tools/presets.json
       - tools/presets.test.js
       - lib/reports.js
+      - lib/realization.js
       - lib/shard.js
 
 permissions:
@@ -117,7 +128,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
@@ -132,8 +143,15 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           FORCE: ${{ inputs.force }}
           START: ${{ inputs.start }}
+          DAMP: ${{ inputs.damp }}
         # Writes count and matrix to $GITHUB_OUTPUT and the plan files to work/ (the shards' artifact).
         run: |
+          if [ "$EVENT" != pull_request ] && [ "$DAMP" = true ]; then
+            if [ "$JOB" != sixmax-calibration ] || [ "${START:-flat}" != calibrated ]; then
+              echo "damp needs job sixmax-calibration and start calibrated" >&2
+              exit 1
+            fi
+          fi
           if [ "$EVENT" = pull_request ]; then
             node tools/precompute-plan.js --work work --smoke --force
           elif [ "$FORCE" = true ]; then
@@ -254,6 +272,19 @@ jobs:
         run: |
           mkdir -p shards
           node tools/merge-data.js --out data --base "$RUNNER_TEMP/base" shards/*/
+      # Only a damped calibration round: the plan says which ranges the round used. Refuses (fails the job, so nothing
+      # is published) when fewer than 90% of the planned flops exist, or when the data holds another damped table
+      # than the plan's preflop solve used.
+      - uses: actions/download-artifact@v8
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
+        with:
+          name: plan
+          path: work
+      - name: Damp the realization table
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
+        run: node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples
+      - name: Pack the data
+        run: |
           mkdir -p data/reports data/realization-samples dist
           tar -czf dist/cfr-data.tar.gz -C data reports realization-samples
           cp data/manifest.json dist/
@@ -299,6 +330,7 @@ jobs:
           mkdir -p data/reports data/realization-samples dist
           tar -czf dist/cfr-data.tar.gz -C data reports realization-samples
           cp data/manifest.json dist/
+          cp dist/cfr-data.tar.gz "dist/cfr-data-run${GITHUB_RUN_NUMBER}.tar.gz"
       - name: Replace the release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -310,7 +342,7 @@ jobs:
           else
             gh release edit data --notes "$notes"
           fi
-          gh release upload data dist/cfr-data.tar.gz dist/manifest.json --clobber
+          gh release upload data dist/cfr-data.tar.gz "dist/cfr-data-run${GITHUB_RUN_NUMBER}.tar.gz" dist/manifest.json --clobber
       # The live page copies the data at build time: build it again. A fork has no live page.
       - name: Rebuild GitHub Pages
         if: github.repository == 'mortennordbye/cfr-poker-lab'

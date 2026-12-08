@@ -275,6 +275,28 @@ the release assets and starts the Pages build).
   new and every flop is solved again (not with `force`, which starts without the data). The raked cash presets are
   `rake5-open-2bb`, `rake5-open-2.5bb` and `rake5-open-3bb` (`{ stack: 100, rakePct: 5, rakeCapBb: 3 }`, the small
   blind opens 0.5bb larger). The input `maxSeconds` is the time limit of one calibration flop solve.
+- Damped tables (convergence of the calibration loop): an undamped round swings, because a wide defending range
+  realizes worse, so the next solve defends narrower, and the reverse. The input `damp` (sixmax-calibration with
+  `start: calibrated`; the plan step fails otherwise) blends each round into one stored table per spot:
+  `D_k = D_{k-1} + alpha x (T_k - D_{k-1})`, alpha 0.5, per group and hand class, where `T_k` is built only from this
+  round's samples (same terminal and ranges hash as the plan). A class `T_k` did not measure keeps its old value.
+  The merge job runs `node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples` after the merge;
+  it exits non-zero (the run publishes nothing) when fewer than 90% of the planned flops exist with the round's ranges,
+  or when the newest damped table in the data is not the one the plan's preflop solve used. The first damped round of a
+  spot with no earlier damped table has nothing to blend with and stores `D_1 = T_1` (alpha 1 in the file); a seed
+  (`damp-table.js --seed --preset <p> --from <dirA> --from <dirB> --round N --dir <target>`, oldest folder first)
+  starts a spot from the blend of earlier rounds instead. Locally: `calibrate-sixmax.js --damp [alpha]` after each
+  complete round. A plan file also holds `rfi` (UTG, HJ, CO, BTN, SB in %), `table: { version, round }` (round 0: no
+  damped table) and `iterations` of its preflop solve.
+  File: `realization-samples/<spotKey>/damped/rNN.json` (NN = round, two digits; never overwritten):
+  `{ group: 'damped table', createdAt, round, alpha, parent /* table version the round's plan used */, coverage /* matching
+  samples / planned terminals x flops */, rfi: { measured /* solve from T_k */, damped /* solve from D_k */ }, groups }`,
+  `groups` as the group tables of `lib/realization.js` plus `<seat>meas` flags. It has no `terminalKey`, so sample
+  readers skip it (`merge-data` lists it as group "damped table"), and the engine uses the newest one in place of the table
+  built from samples (`stats.realization` names it). A round is converged when every seat's `rfi.damped` moved under 1.0
+  point from the previous damped table and `rfi.measured` is within 2.0 points of it; `damp-table.js` prints that verdict.
+- Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
+  so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
   and stops there.
 - Merge rules: the files of a report id with the newest `createdAt` are joined (a `force` run makes a new one,
