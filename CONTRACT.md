@@ -270,7 +270,13 @@ the release assets and starts the Pages build).
   `cash100-bb-3bet-vs-btn`, `cash100-btn-3bet-vs-co`, `cash100-sb-3bet-vs-btn` (6-max, `{ stack: 100 }`),
   `mtt40-btn-vs-bb-srp`, `mtt25-btn-vs-bb-srp` (6-max, `{ stack: 40 | 25, ante: 1 }`) and `hu-100bb-srp`. The
   workflow's `preset` choice list must name every preset (`tools/presets.test.js` checks it). 6-max jobs take their terminals and ranges from
-  the flat preflop solve (`tools/calibrate-sixmax.js` round 1).
+  the flat preflop solve (`tools/calibrate-sixmax.js` round 1). With the input `start: calibrated` they come from
+  the preflop solve with the samples in the data instead, so each run is one more calibration round: the ranges are
+  new and every flop is solved again (not with `force`, which starts without the data). The raked cash presets are
+  `rake5-open-2bb`, `rake5-open-2.5bb` and `rake5-open-3bb` (`{ stack: 100, rakePct: 5, rakeCapBb: 3 }`, the small
+  blind opens 0.5bb larger). The input `maxSeconds` is the time limit of one calibration flop solve.
+- The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
+  and stops there.
 - Merge rules: the files of a report id with the newest `createdAt` are joined (a `force` run makes a new one,
   which replaces the old results); a sample path that two inputs have keeps the newer sample (`createdAt`).
 - `tools/fetch-data.js` (`just data`, `just data-docker`) unpacks the data into `cache/` and never overwrites a file

@@ -8,6 +8,9 @@ name: Precompute
 #   merge    joins the old data and the shard outputs: cfr-data.tar.gz + manifest.json
 #   publish  replaces the assets of the release "data" (the only job that may write)
 # Pull requests that change the pipeline run a smoke test (2 shards, 2 flops, tiny tree, no publish).
+# sixmax-calibration rounds: start "flat" is round 1 (a second run of the same input finds nothing missing). Start
+# "calibrated" takes the ranges from the preflop solve with the samples in the data, so each run is one more round
+# and solves every flop again; it needs "force" off, since force starts without the data.
 # See CONTRACT.md, "Precomputed data".
 on:
   workflow_dispatch:
@@ -18,7 +21,7 @@ on:
         options: [flop-report, sixmax-calibration]
         default: flop-report
       preset:
-        description: "Spot (tools/presets.json). flop-report: hu-100bb-srp, cash100-*, mtt40-*, mtt25-*. sixmax-calibration: cash-100bb-top5, mtt-ante1-co-vs-bb"
+        description: "Spot (tools/presets.json). flop-report: hu-100bb-srp, cash100-*, mtt40-*, mtt25-*. sixmax-calibration: cash-100bb-top5, mtt-ante1-co-vs-bb, rake5-open-*"
         type: choice
         options:
           - hu-100bb-srp
@@ -33,6 +36,9 @@ on:
           - mtt25-btn-vs-bb-srp
           - cash-100bb-top5
           - mtt-ante1-co-vs-bb
+          - rake5-open-2bb
+          - rake5-open-2.5bb
+          - rake5-open-3bb
           - smoke
         default: hu-100bb-srp
       flops:
@@ -52,6 +58,15 @@ on:
         description: Minutes per shard before it starts no new flop (the job limit is 350)
         type: number
         default: 320
+      start:
+        description: "sixmax-calibration: flat = round 1; calibrated = one more round from the samples in the data (force off)"
+        type: choice
+        options: [flat, calibrated]
+        default: flat
+      maxSeconds:
+        description: "sixmax-calibration: seconds per flop solve before it stops (a runner is slower than a desktop)"
+        type: number
+        default: 600
       limit:
         description: "flop-report: solve only the first N missing flops (0 = all)"
         type: number
@@ -116,14 +131,15 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           SHARDS: ${{ inputs.shards }}
           FORCE: ${{ inputs.force }}
+          START: ${{ inputs.start }}
         # Writes count and matrix to $GITHUB_OUTPUT and the plan files to work/ (the shards' artifact).
         run: |
           if [ "$EVENT" = pull_request ]; then
             node tools/precompute-plan.js --work work --smoke --force
           elif [ "$FORCE" = true ]; then
-            node tools/precompute-plan.js --work work --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --force
+            node tools/precompute-plan.js --work work --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}" --force
           else
-            node tools/precompute-plan.js --work work --base "$RUNNER_TEMP/base" --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS"
+            node tools/precompute-plan.js --work work --base "$RUNNER_TEMP/base" --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}"
           fi
       - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.count != '0'
@@ -191,6 +207,8 @@ jobs:
           SHARD: ${{ matrix.shard }}
           THREADS: ${{ github.event_name == 'pull_request' && 4 || inputs.threads }}
           BUDGET: ${{ github.event_name == 'pull_request' && 20 || inputs.budget }}
+          # Empty on a pull request: the smoke preset has its own limit.
+          MAXSECONDS: ${{ inputs.maxSeconds }}
         run: |
           chmod +x "$POSTFLOP_BIN"
           mkdir -p out/reports out/realization-samples
@@ -200,7 +218,7 @@ jobs:
               --threads "$THREADS" --budgetMin "$BUDGET" --reports-dir out/reports --samples-dir out/realization-samples
           else
             node tools/calibrate-sixmax.js --preset "$PRESET" --jobs "work/$TASK/plan.json" --shard "$SHARD" \
-              --threads "$THREADS" --budgetMin "$BUDGET" --samples-dir out/realization-samples
+              --threads "$THREADS" --budgetMin "$BUDGET" --samples-dir out/realization-samples ${MAXSECONDS:+--maxSeconds "$MAXSECONDS"}
           fi
       # Also after a failure or the time limit: the flops that are done are in out/ and the merge keeps them.
       - uses: actions/upload-artifact@v7
@@ -293,8 +311,9 @@ jobs:
             gh release edit data --notes "$notes"
           fi
           gh release upload data dist/cfr-data.tar.gz dist/manifest.json --clobber
-      # The live page copies the data at build time: build it again.
+      # The live page copies the data at build time: build it again. A fork has no live page.
       - name: Rebuild GitHub Pages
+        if: github.repository == 'mortennordbye/cfr-poker-lab'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -5,8 +5,11 @@
 // min(missing work, --shards) shards. A task with nothing missing gets no shard.
 //
 // Usage: node tools/precompute-plan.js --work <dir> [--base <dir>] [--force] [--shards 20]
-//          (--job flop-report|sixmax-calibration --preset <name> --flops <n> [--limit <n>] | --smoke)
+//          (--job flop-report|sixmax-calibration --preset <name> --flops <n> [--limit <n>] [--start flat|calibrated] | --smoke)
 // --smoke: the pull request test (a 2-flop report and a 2-flop calibration, tiny trees, 2 shards each).
+// --start: sixmax-calibration only. flat (default): terminals and ranges from the flat preflop solve, so a second run
+//          of the same input finds nothing missing. calibrated: from the preflop solve with the samples of --base,
+//          so each run is one more calibration round (new ranges, every flop is solved again).
 // Writes count and matrix to $GITHUB_OUTPUT and a short table to $GITHUB_STEP_SUMMARY when those are set.
 const fs = require('fs');
 const path = require('path');
@@ -25,13 +28,15 @@ function tasks() {
   }
   const job = String(arg('job', ''));
   if (!['flop-report', 'sixmax-calibration'].includes(job)) throw new Error('--job must be flop-report or sixmax-calibration');
+  const start = String(arg('start', 'flat') || 'flat');
+  if (!['flat', 'calibrated'].includes(start)) throw new Error('--start must be flat or calibrated');
   return [{ task: 't1', job, preset: String(arg('preset')), flops: String(arg('flops', '25')), limit: String(arg('limit', '0') || '0'),
-    shards: Number(arg('shards', MAX_SHARDS)) }];
+    shards: Number(arg('shards', MAX_SHARDS)), start }];
 }
 
 const node = (args) => execFileSync(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit'] });
 
-function plan({ task, job, preset, flops, limit }, { work, base, force }) {
+function plan({ task, job, preset, flops, limit, start }, { work, base, force }) {
   const dir = path.join(work, task);
   const file = path.join(dir, 'plan.json');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
@@ -49,6 +54,7 @@ function plan({ task, job, preset, flops, limit }, { work, base, force }) {
     for (const n of fs.readdirSync(path.join(dir, 'reports'))) if (n !== p.id + '.json') fs.rmSync(path.join(dir, 'reports', n)); // shards need only this one
   } else {
     node([path.join(__dirname, 'calibrate-sixmax.js'), '--preset', preset, '--flops', flops, ...f,
+      ...(start === 'calibrated' ? ['--start', 'calibrated'] : []),
       '--samples-dir', path.join(base, 'realization-samples'), '--plan', file]);
   }
   return JSON.parse(fs.readFileSync(file, 'utf8'));

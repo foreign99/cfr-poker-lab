@@ -56,6 +56,18 @@
       "title": "6-max MTT 100bb, ante 1 (HJ 2.1, CO 3-bet 8.4): CO vs BB groups",
       "spot": { "stack": 100, "ante": 1 }, "group": "3BP CO vs BB,4BP CO vs BB"
     },
+    "rake5-open-2bb": {
+      "title": "6-max cash 100bb, open 2bb (SB 2.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
+      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3 }, "groups": 8
+    },
+    "rake5-open-2.5bb": {
+      "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb: the 8 groups with most reach",
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3 }, "groups": 8
+    },
+    "rake5-open-3bb": {
+      "title": "6-max cash 100bb, open 3bb (SB 3.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
+      "spot": { "stack": 100, "open": 3, "sbOpen": 3.5, "rakePct": 5, "rakeCapBb": 3 }, "groups": 8
+    },
     "smoke": {
       "title": "Smoke test: 6-max cash 100bb, the 4-bet pot group with most reach, short preflop solve",
       "spot": { "stack": 100 }, "group": "4BP BTN vs SB", "iterations": 200, "target": 5, "maxSeconds": 60, "maxExpl": 100
