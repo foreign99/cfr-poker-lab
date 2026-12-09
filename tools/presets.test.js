@@ -53,6 +53,9 @@ for (const [name, p] of Object.entries(calPresets)) {
   let spotErr = null;
   try { T6.normalizeParams(p.spot); } catch (e) { spotErr = e.message; }
   check(`sixmax-calibration ${name}: spot passes normalizeParams`, !spotErr, spotErr || `seats ${T6.normalizeParams(p.spot).seats}`);
+  let estimatorOk = true;
+  try { require('../lib/realization-balanced').estimatorSpec(p.estimator); } catch (e) { estimatorOk = false; }
+  check(`sixmax-calibration ${name}: estimator (optional) is known`, estimatorOk, p.estimator === undefined ? 'default' : String(p.estimator));
 }
 
 // ---- nine-seat calibration groups: early seats only, each one a group of the tree (no solve) ----
@@ -67,6 +70,17 @@ for (const [name, p] of Object.entries(calPresets)) {
   check(`sixmax-calibration ${name}: every group names UTG, UTG+1 or UTG+2`, notEarly.length === 0, notEarly.join(', '));
   check(`sixmax-calibration ${name}: every group is a group of the tree`, unknownGroups.length === 0, unknownGroups.join(', ') || `${listed.length} groups of ${treeGroups.size}`);
   check(`sixmax-calibration ${name}: no duplicate group`, new Set(listed).size === listed.length);
+}
+
+// ---- the three six-player calibration presets: estimator, iterations, time limit; spot keys must never change ----
+// The samples of the final tables live under these keys; a preset field that changed one would orphan them.
+{
+  const KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6max-2aff7447f57e', 'rake5-open-3bb': '6max-5e3d3527a840' };
+  for (const [name, key] of Object.entries(KEYS)) {
+    const p = calPresets[name];
+    check(`${name}: spot key is still ${key}`, T6.spotKey(T6.normalizeParams(p.spot)) === key, T6.spotKey(T6.normalizeParams(p.spot)));
+    check(`${name}: estimator balanced, 3000 iterations, preflop time limit of at least 600 s (3,000 iterations need about 170 s on the PC, runners are slower)`, p.estimator === 'balanced' && p.iterations === 3000 && p.spot.maxSeconds >= 600 && p.spot.maxSeconds <= 1800);
+  }
 }
 
 // ---- 6-max terminals in the game tree (no solve) ----

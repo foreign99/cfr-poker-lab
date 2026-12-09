@@ -302,6 +302,22 @@ the release assets and starts the Pages build).
   readers skip it (`merge-data` lists it as group "damped table"), and the engine uses the newest one in place of the table
   built from samples (`stats.realization` names it). A round is converged when every seat's `rfi.damped` moved under 1.0
   point from the previous damped table and `rfi.measured` is within 2.0 points of it; `damp-table.js` prints that verdict. The damp tool's preflop solves never use the engine's solve cache. A class measured for the first time in a round (flag 0 in the previous table) takes the round's value without blending.
+- Estimator option (`lib/realization-balanced.js`): the table built from samples can use the `balanced` estimator instead of the
+  plain pooled one (`o.estimator` of `buildGroupTable`, `--estimator balanced` of `calibrate-sixmax.js` and `damp-table.js`, or an
+  `estimator` field of a calibration preset). The fixed flop set has an uneven rank mix, and a hand that pairs the flop realizes
+  much less than one that misses, so per hand the flops that pair a rank of the hand and those that do not are reweighted to
+  their true shares (0.324 unpaired hands, 0.118 pairs; only when each side has at least `minSide` = 2 flops), then R is
+  smoothed: `(1 - smooth) * own + smooth * mean of the measured same-type neighbours`, `smooth` = 0.5. A class never measured
+  takes the neighbour mean when it has a measured neighbour (flag `<seat>fill`), else the group average. The default stays the
+  plain estimator and its tables and damped files are unchanged. A table built with the option has `estimator: { name, version,
+  minSide, smooth, fill }`, and so does its damped file; a damped table is never blended with a parent built by another
+  estimator (`damp-table.js` refuses, `dampGroupTables` throws). `damp-table.js --reseed --preset <p> --from <dir> --dir <target>
+  [--round N] [--dry]` starts the balanced estimator from the newest default-estimator damped table of `<dir>`, corrected from the
+  samples in `<dir>` (the plan file records the estimator for later rounds).
+  `--from` must be the folder of a single round (a terminal with samples of two ranges hashes is refused) and `--from` is given once.
+  The three six-player `rake5-open-*` presets set `estimator: balanced`, `iterations: 3000` and a preflop `maxSeconds` of 900 in `spot`
+  (not part of the spot key), so the plan, the shards and the damp step agree. Damped files store `iterations`; a round whose
+  iterations differ from its parent's is saved but prints "not comparable" instead of a verdict and is never "converged".
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
