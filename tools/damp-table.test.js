@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'damp-tool-'));
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const { className } = require('../lib/equity');
-const { runDamp, runSeed, convergenceLine } = require('./damp-table');
+const { runDamp, runSeed, convergenceLine, maxDiff, STEP_LIMIT } = require('./damp-table');
 
 let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
@@ -56,6 +56,14 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
   const cacheBefore = cacheList();
   const logs = [];
   console.log = ((l) => (...a) => { if (/^damp |^###/.test(String(a[0]))) logs.push(String(a[0])); else l(...a); })(console.log); // hide the convergence lines, keep them for the verdict checks
+
+  // ---- maxDiff: seats are the union of both rows (no solve) ----
+  const NINE = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB'];
+  const row9 = (f) => Object.fromEntries(NINE.map((s, i) => [s, f(i)]));
+  check('maxDiff: nine-seat rows compare every seat', Math.abs(maxDiff(row9((i) => 10 + i), row9((i) => 10 + i + (i === 7 ? 0.8 : 0.1))) - 0.8) < 1e-9);
+  const short = row9((i) => 10 + i); delete short['UTG+2'];
+  check('maxDiff: a seat missing on either side is NaN, never under the limit', [maxDiff(row9(() => 10), short), maxDiff(short, row9(() => 10))].every((d) => Number.isNaN(d) && !(d < STEP_LIMIT)));
+  check('maxDiff: six-seat rows still work', maxDiff({ UTG: 10, HJ: 12 }, { UTG: 10.5, HJ: 11 }) === 1);
 
   // ---- refusals ----
   const d = dirOf('a');

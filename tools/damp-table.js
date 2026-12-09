@@ -30,7 +30,8 @@ const STEP_LIMIT = 1.0, MEASURED_LIMIT = 2.0, MAX_EXPL = 5; // MAX_EXPL: the lib
 const two = (n) => String(n).padStart(2, '0');
 // The seats of an RFI row (UTG..SB, six or nine seats) are its keys, in preflop order (see six.rfi).
 const fmtRfi = (r) => Object.keys(r).map((s) => `${s} ${(+r[s]).toFixed(1)}`).join(' ');
-const maxDiff = (a, b) => Math.max(...Object.keys(a).map((s) => Math.abs(a[s] - b[s])));
+// Union of the seats of both rows: a seat missing on one side is NaN, so it never counts as converged.
+const maxDiff = (a, b) => Math.max(...[...new Set([...Object.keys(a), ...Object.keys(b)])].map((s) => (s in a && s in b ? Math.abs(a[s] - b[s]) : NaN)));
 const refuse = (msg) => { const e = new Error(msg); e.refusal = true; return e; };
 
 // Spot, rIp, rOop and iterations that the solves use.
@@ -163,4 +164,4 @@ async function main() {
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, coverageOf, convergenceLine, maxDiff, STEP_LIMIT, MEASURED_LIMIT };
