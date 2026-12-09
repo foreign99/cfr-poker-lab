@@ -291,6 +291,13 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     check('renameSeatGroup: UTG+1 and its fields stay, the UTG fields and oop move to LJ', r1g.ip === 'UTG+1' && r1g.oop === 'LJ' && r1g['UTG+1'] && !r1g['UTG'] && r1g.LJ && r1g.LJavg === g1.UTGavg && JSON.stringify(r1g.LJmeas) === JSON.stringify(g1.UTGmeas) && JSON.stringify(r1g['UTG+1meas']) === JSON.stringify(g1['UTG+1meas']));
     const g2 = mkGroup('UTG', 'BB', 1.0), r2g = RZ.renameSeatGroup(g2, 'UTG', 'LJ');
     check('renameSeatGroup: ip, <pos>, <pos>avg, <pos>meas renamed, other fields kept, input unchanged', r2g.ip === 'LJ' && r2g.oop === 'BB' && JSON.stringify(r2g.LJ) === JSON.stringify(g2.UTG) && r2g.LJavg === g2.UTGavg && JSON.stringify(r2g.LJmeas) === JSON.stringify(g2.UTGmeas) && r2g.BB && r2g.n === 20 && r2g.m === 0.8 && !('UTG' in r2g) && g2.ip === 'UTG' && 'UTG' in g2 && r2g.LJ !== g2.UTG);
+    // fill flags: expected key sets and values written out by hand (not computed with renameSeatGroup)
+    const fa = { n: 7, m: 0.5, groups: 2, terminals: 1, ip: 'UTG', oop: 'BB', UTG: [1, 2], UTGavg: 1.5, UTGmeas: [1, 0], UTGfill: [0, 1], BB: [3, 4], BBavg: 3.5, BBmeas: [1, 1], BBfill: [0, 0] };
+    const fb = { n: 7, m: 0.5, groups: 2, terminals: 1, ip: 'UTG+1', oop: 'UTG', 'UTG+1': [5, 6], 'UTG+1avg': 5.5, 'UTG+1meas': [1, 1], 'UTG+1fill': [1, 0], UTG: [7, 8], UTGavg: 7.5, UTGmeas: [0, 1], UTGfill: [1, 1] };
+    const wantA = { n: 7, m: 0.5, groups: 2, terminals: 1, ip: 'LJ', oop: 'BB', LJ: [1, 2], LJavg: 1.5, LJmeas: [1, 0], LJfill: [0, 1], BB: [3, 4], BBavg: 3.5, BBmeas: [1, 1], BBfill: [0, 0] };
+    const wantB = { n: 7, m: 0.5, groups: 2, terminals: 1, ip: 'UTG+1', oop: 'LJ', 'UTG+1': [5, 6], 'UTG+1avg': 5.5, 'UTG+1meas': [1, 1], 'UTG+1fill': [1, 0], LJ: [7, 8], LJavg: 7.5, LJmeas: [0, 1], LJfill: [1, 1] };
+    const ra = RZ.renameSeatGroup(fa, 'UTG', 'LJ'), rb = RZ.renameSeatGroup(fb, 'UTG', 'LJ');
+    check('renameSeatGroup with fill flags: LJfill exists with the UTG values, no key starts with UTG', JSON.stringify(ra) === JSON.stringify(wantA) && JSON.stringify(rb) === JSON.stringify(wantB) && !Object.keys(ra).some((k) => k.startsWith('UTG')) && Object.keys(rb).filter((k) => k.startsWith('UTG')).every((k) => k.startsWith('UTG+1')) && Array.isArray(ra.LJfill) && ra.LJfill !== fa.UTGfill && fa.UTGfill.length === 2 && 'UTGfill' in fa);
 
     // pure builder: copies come from the unrenamed source group
     const built = seedTableGroups(sixSrc, { from: 'UTG', to: 'HJ' }, [{ group: 'SRP UTG vs BB', targets: ['CO', 'UTG'] }]);
