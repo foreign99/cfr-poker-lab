@@ -294,6 +294,12 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     check('seed table, nine seats: key 9max-3b2085064396, 9 groups, loadDampedTable reads them', k9 === '9max-3b2085064396' && res9.file.includes(k9) && !!l9 && Object.keys(l9.groups).length === 9 && ['SRP LJ vs BB', 'SRP LJ vs SB', 'SRP UTG vs BB', 'SRP UTG+1 vs BB', 'SRP UTG+2 vs BB', 'SRP UTG vs SB', 'SRP UTG+1 vs SB', 'SRP UTG+2 vs SB', 'SRP BB vs SB'].every((g) => l9.groups[g]));
     check('seed table, nine seats: UTG+1 copy has ip UTG+1 and the source UTG values; LJ group has LJ fields', l9.groups['SRP UTG+1 vs BB'].ip === 'UTG+1' && JSON.stringify(l9.groups['SRP UTG+1 vs BB']['UTG+1']) === JSON.stringify(nineSrc['SRP UTG vs BB'].UTG) && !('UTG' in l9.groups['SRP UTG+1 vs BB']) && l9.groups['SRP LJ vs SB'].ip === 'LJ' && 'LJmeas' in l9.groups['SRP LJ vs SB']);
     check('seed table, nine seats: RFI rows have the eight nine-seat seats', NINE9.every((x) => l9.damped.rfi.damped[x] > 0 && l9.damped.rfi.measured[x] === l9.damped.rfi.damped[x]));
+
+    // a nine-seat plan made without a seed (parent round 0) is refused before any solve; six seats are unaffected
+    const dNo = dirOf('nine-noseed'), nineRun = (parent, dir) => runDamp({ spot: NINE_SPOT, spotKey: k9, terminals: {}, flops: BOARDS, parent, dir, iterations: 10 });
+    check('nine seats, plan parent round 0: refused, says the seed r01 must be uploaded first, nothing written', await rejects(() => nineRun({ version: null, round: 0 }, dNo), /nine-seat seed r01 must be uploaded first/) && !fs.existsSync(dNo));
+    check('nine seats, plan parent round 1 with no table in the data: still the old parent refusal', await rejects(() => nineRun({ version: 'damped-r01-x', round: 1 }, dNo), /plan used damped-r01-x/));
+    check('six seats, plan parent round 0: not refused for a seed (same coverage refusal as before)', await rejects(() => run(dirOf('six-noseed'), { version: null, round: 0 }, { terminals: {} }), /no samples|coverage/));
   }
 
   check('S2: still no new file in the engine cache folder after everything', newTestFiles(cacheBefore).length === 0);

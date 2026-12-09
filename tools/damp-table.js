@@ -106,6 +106,8 @@ async function runDamp(o) {
   if (o.parent.round > 0) {
     if (!prev || prev.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prev ? prev.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
   } else if (prev) throw refuse(`${dir} has damped table r${two(prev.damped.round)} but the plan used none: nothing written`);
+  // nine seats never start from flat: r01 is the seed table made with --seed-table and uploaded before round 1
+  if (key.startsWith('9max-') && o.parent.round === 0) throw refuse(`${key} is a nine-seat spot and the plan used no damped table: the nine-seat seed r01 must be uploaded first (made with --seed-table); nothing written`);
   const cov = coverageOf(key, o.terminals, o.flops, dir);
   if (cov.coverage < minCoverage) throw refuse(`coverage ${cov.coverage} (${cov.have} of ${cov.want} samples with the round's ranges) is below ${minCoverage}: nothing written`);
   const currentRanges = Object.fromEntries(Object.entries(o.terminals).map(([k, t]) => [k, t.flop ? t.flop.ranges : t.ranges]));
