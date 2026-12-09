@@ -4,7 +4,7 @@
 // three-way), or an all-in is called before the flop, the pot shared out is pot - min(pot * rakePct / 100, cap)
 // (no cap when rakeCapBb is 0). Each player's own contribution is still deducted in full.
 const eng = require('./index');
-const { buildTree, spotKey } = require('./tree');
+const { buildTree, spotKey, seatNames } = require('./tree');
 const { sha1 } = require('../../lib/platform');
 const { COMBOS, className } = require('../../lib/equity');
 
@@ -13,7 +13,7 @@ let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
 
 const RAKE = { rakePct: 5, rakeCapBb: 3 };
-const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
+const SEATS = seatNames(6).slice(0, -1);
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const sha = (a) => sha1(Buffer.from(a.buffer, a.byteOffset, a.byteLength));
 

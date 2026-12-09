@@ -7,6 +7,7 @@ const path = require('path');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sixmax-test-'));
 process.env.REALIZATION_SAMPLES_DIR = path.join(TMP, 'realization-samples');
 const eng = require('./index');
+const { seatNames } = require('./tree');
 const RZ = require('../../lib/realization');
 const { saveSample: saveJobSample, validSource } = require('../../lib/solves');
 const { sha1 } = require('../../lib/platform');
@@ -55,7 +56,7 @@ function allNodes(r) {
 
   const rfi = {};
   let id = r.root;
-  for (const pos of ['UTG', 'HJ', 'CO', 'BTN', 'SB']) {
+  for (const pos of seatNames(6).slice(0, -1)) {
     const n = r.getNode(id);
     const f = freqs(n);
     rfi[pos] = 1 - f[0];
@@ -101,7 +102,7 @@ function allNodes(r) {
   const cal = r.stats.calibration;
   check('calibration info: flat, groups sorted by reach', !!cal && cal.source === 'flat' && cal.groups.length === 45 && cal.terminals.length === 12
     && cal.groups[0].mass >= cal.groups[1].mass && /^flat/.test(r.stats.realization), cal && `${cal.groups[0].name} ${cal.groups[0].mass}; ${r.stats.realization}`);
-  const solveKey = { ...eng.normalizeParams({}) }; delete solveKey.maxSeconds; delete solveKey.realization;
+  const solveKey = { ...eng.normalizeParams({}) }; delete solveKey.maxSeconds; delete solveKey.realization; delete solveKey.seats; // six seats: seats is not part of the old key
   check('cache file without samples = the old key', path.basename(eng.cacheFile({}, null)) === `sixmax-preflop-${sha1(JSON.stringify({ v: 6, P: solveKey })).slice(0, 16)}.json`);
 
   const IT = 100;
