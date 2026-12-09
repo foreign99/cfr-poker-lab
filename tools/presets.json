@@ -58,7 +58,7 @@
     },
     "rake5-open-2bb": {
       "title": "6-max cash 100bb, open 2bb (SB 2.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
-      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3 }, "groups": 8
+      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3 }, "group": "SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BB vs SB,SRP BTN vs SB,3BP BTN vs BB,3BP BB vs SB"
     },
     "rake5-open-2.5bb": {
       "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb: the 8 groups with most reach",
