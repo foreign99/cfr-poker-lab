@@ -26,6 +26,8 @@ const SIX_KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6
   check('seat names: six and nine', seatNames(6).join() === SIX.join() && seatNames(9).join() === NINE.join() && seatNames().join() === SIX.join());
   check('seat names are copies', (() => { seatNames(6).pop(); return seatNames(6).length === 6; })());
 
+  check('seats is not a UI param (nine seats would crash a browser tab)', Array.isArray(eng.params) && eng.params.length > 0 && !eng.params.some((p) => p.name === 'seats'));
+
   // 2) Trees.
   const six = buildTree(normalizeParams({}));
   check('six-seat tree: 18,061 nodes', six.nodes.length === 18061, String(six.nodes.length));

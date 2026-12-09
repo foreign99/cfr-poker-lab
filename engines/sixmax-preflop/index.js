@@ -12,8 +12,9 @@ const VERSION = 6; // 6: rakePct / rakeCapBb added (a rake-free solve is unchang
 const CACHE = path.join(__dirname, '..', '..', 'cache');
 const H = 169;
 
+// UI form fields (public/app.js draws every entry). 'seats' is left out on purpose: nine seats need about 8 GB and
+// would crash a browser tab. normalizeParams still accepts seats 6 (default) or 9 for the tools and the cache.
 const params = [
-  { name: 'seats', type: 'select', options: [6, 9], default: 6, label: 'Seats at the table (6 or 9)' },
   { name: 'stack', type: 'number', default: 100, min: 10, max: 300, step: 1, label: 'Stack (bb)' },
   { name: 'ante', type: 'number', default: 0, min: 0, max: 3, step: 0.1, label: 'BB ante (bb, 0 = cash; MTT: 1)' },
   { name: 'open', type: 'number', default: 0, min: 0, max: 10, step: 0.1, label: 'Open size UTG-BTN (bb, 0 = auto: 2.5, or 2.1 with ante)' },
