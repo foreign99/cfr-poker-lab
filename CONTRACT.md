@@ -319,7 +319,7 @@ the release assets and starts the Pages build).
   (not part of the spot key), so the plan, the shards and the damp step agree. Damped files store `iterations`; a round whose
   iterations differ from its parent's is saved but prints "not comparable" instead of a verdict and is never "converged".
   The nine-seat preset `rake5-open-2.5bb-9max` (key `9max-3b2085064396`) also sets `estimator: balanced` and `iterations: 3000`, and a preflop
-  `maxSeconds` of 5400 (the engine and the web form accept up to 5400; a nine-seat solve of 3,000 iterations takes about 50 to 65 minutes on a runner, so
+  `maxSeconds` of 5400 (the engine and the web form accept up to 43200, for final nine-seat solves of 10,000 to 20,000 iterations on a PC; a nine-seat solve of 3,000 iterations takes about 50 to 65 minutes on a runner, so
   the workflow gives the plan job 120 minutes and the merge job, which runs two such solves, 240: job limit at least solves x maxSeconds + 30).
   `damp-table.js --reseed --preset <p> --from <dir> --frozen-from <six-seat damped file> --frozen-preset <six-seat preset> --rename UTG=LJ --dir <target>`
   restarts a nine-seat spot: the preset's planned groups are re-estimated from `--from`, and the groups the nine-seat preset does not plan are

@@ -20,6 +20,9 @@ function checkSeats(v) {
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (x) => String(r2(x));
+// Longest preflop solve in seconds. A nine-seat solve takes about 2.5 h at 10,000 iterations and 5 h at 20,000 on a
+// 4-thread PC. maxSeconds is not part of the spot key or the cache key, so the cap changes no key.
+const MAX_SECONDS = 43200;
 
 function normalizeParams(raw = {}) {
   const num = (v, lo, hi, def) => {
@@ -50,7 +53,7 @@ function normalizeParams(raw = {}) {
     rOop: num(raw.rOop, 0.5, 1.5, 0.88),
     realization: raw.realization === 'flat' ? 'flat' : 'calibrated',
     iterations: Math.round(num(raw.iterations, 10, 20000, 1000)),
-    maxSeconds: num(raw.maxSeconds, 5, 5400, 240),
+    maxSeconds: num(raw.maxSeconds, 5, MAX_SECONDS, 240),
   };
   // 0 = auto: cash-like sizes without ante, MTT-like sizes with a BB ante.
   if (!P.open) P.open = mtt ? 2.1 : 2.5;
@@ -255,7 +258,7 @@ function spotKey(raw) {
   return P.seats + 'max-' + sha1(JSON.stringify(hashed)).slice(0, 12);
 }
 
-module.exports = { SEAT_COUNTS, DEFAULT_SEATS, seatNames, postOrder, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };
+module.exports = { MAX_SECONDS, SEAT_COUNTS, DEFAULT_SEATS, seatNames, postOrder, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };
 
 if (require.main === module) {
   const P = normalizeParams(JSON.parse(process.argv[2] || '{}'));
