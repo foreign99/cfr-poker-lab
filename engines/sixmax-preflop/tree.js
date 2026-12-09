@@ -1,11 +1,22 @@
 'use strict';
 // Game tree for 6-max preflop. See README.md for the rules and the simplifications.
-// Seats in preflop order: 0 UTG, 1 HJ, 2 CO, 3 BTN, 4 SB, 5 BB.
+// Seats in preflop order, SB and BB last. Six seats: UTG, HJ, CO, BTN, SB, BB. Nine seats add UTG+1, UTG+2, LJ.
 const { sha1 } = require('../../lib/platform');
 
-const POS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-// Postflop order: SB acts first, BTN last. Higher = more in position.
-const POST = [2, 3, 4, 5, 0, 1];
+const SEAT_NAMES = {
+  6: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
+  9: ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
+};
+const SEAT_COUNTS = Object.keys(SEAT_NAMES).map(Number);
+const DEFAULT_SEATS = 6;
+const seatNames = (seats = DEFAULT_SEATS) => SEAT_NAMES[seats].slice();
+// Postflop order: SB acts first, BB second, then UTG on to BTN. Higher = more in position.
+const postOrder = (seats) => seatNames(seats).map((_, i) => (i === seats - 2 ? 0 : i === seats - 1 ? 1 : i + 2));
+function checkSeats(v) {
+  const n = v === undefined || v === null || v === '' ? DEFAULT_SEATS : Number(v);
+  if (!SEAT_COUNTS.includes(n)) throw new Error(`seats must be ${SEAT_COUNTS.join(' or ')}, got ${JSON.stringify(v)}`);
+  return n;
+}
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (x) => String(r2(x));
@@ -19,6 +30,7 @@ function normalizeParams(raw = {}) {
   const ante = num(raw.ante, 0, 3, 0);
   const mtt = ante > 0;
   const P = {
+    seats: checkSeats(raw.seats),
     stack: num(raw.stack, 10, 300, 100),
     ante,
     open: num(raw.open, 0, 10, 0),
@@ -52,43 +64,45 @@ function normalizeParams(raw = {}) {
 // Build the tree. Returns { nodes } where each node is a plain object; children by index.
 function buildTree(P) {
   const S = P.stack;
+  const NS = P.seats, POS = seatNames(NS), POST = postOrder(NS);
+  const SBI = NS - 2, BBI = NS - 1;
   const cap = S - P.ante; // all-in amount for every player (no side pots, see README)
   const nodes = [];
 
   function makeRoot() {
-    const bet = [0, 0, 0, 0, 0.5, 1];
+    const bet = new Array(NS).fill(0); bet[SBI] = 0.5; bet[BBI] = 1;
     const s = {
-      bet, ante: [0, 0, 0, 0, 0, P.ante], folded: [false, false, false, false, false, false],
-      acted: [false, false, false, false, false, false],
-      cur: 1, level: 0, openTo: 0, lastRaiser: -1, raiseTo: [], callers: 0, vol: [false, false, false, false, false, false],
+      bet, ante: POS.map((_, i) => (i === BBI ? P.ante : 0)), folded: new Array(NS).fill(false),
+      acted: new Array(NS).fill(false),
+      cur: 1, level: 0, openTo: 0, lastRaiser: -1, raiseTo: [], callers: 0, vol: new Array(NS).fill(false),
       toAct: 0,
     };
     return s;
   }
   const clone = (s) => ({ ...s, bet: s.bet.slice(), ante: s.ante, folded: s.folded.slice(), acted: s.acted.slice(), vol: s.vol.slice(), raiseTo: s.raiseTo.slice() });
   const inv = (s, p) => s.bet[p] + s.ante[p];
-  const pot = (s) => { let t = 0; for (let p = 0; p < 6; p++) t += inv(s, p); return t; };
+  const pot = (s) => { let t = 0; for (let p = 0; p < NS; p++) t += inv(s, p); return t; };
   const isAllin = (s, p) => s.bet[p] >= cap - 1e-9;
-  const active = (s) => [0, 1, 2, 3, 4, 5].filter((p) => !s.folded[p]);
+  const active = (s) => POS.map((_, i) => i).filter((p) => !s.folded[p]);
 
   // Next player to act after p, or -1 if the betting round is closed.
   function nextToAct(s, p) {
-    for (let k = 1; k <= 6; k++) {
-      const q = (p + k) % 6;
+    for (let k = 1; k <= NS; k++) {
+      const q = (p + k) % NS;
       if (s.folded[q] || isAllin(s, q)) continue;
       if (!s.acted[q] || s.bet[q] < s.cur - 1e-9) return q;
     }
     return -1;
   }
 
-  function matched(s) { let n = 0; for (let p = 0; p < 6; p++) if (!s.folded[p] && s.bet[p] >= s.cur - 1e-9) n++; return n; }
+  function matched(s) { let n = 0; for (let p = 0; p < NS; p++) if (!s.folded[p] && s.bet[p] >= s.cur - 1e-9) n++; return n; }
 
   function raiseSize(s, p) {
     // Size of a normal (non all-in) raise for p, or 0 if none.
     if (s.level === 0) {
       if (s.cur > 1 + 1e-9) return 0;
-      if (p === 4) return P.sbOpen;
-      if (p === 5) return 3.5; // BB raise vs SB limp
+      if (p === SBI) return P.sbOpen;
+      if (p === BBI) return 3.5; // BB raise vs SB limp
       return P.open;
     }
     if (s.level === 1) {
@@ -129,11 +143,11 @@ function buildTree(P) {
         // facing all-in: call allowed if the player cap allows it
         ok = matched(s) + 1 <= P.maxPlayers;
       } else if (s.level === 0) {
-        ok = p === 4 && P.sbLimp; // only SB may limp
+        ok = p === SBI && P.sbLimp; // only SB may limp
       } else {
         const capN = s.level === 1 ? P.maxPlayers : 2;
         ok = matched(s) + 1 <= capN;
-        const cold = !s.vol[p] && !(p === 5 && s.level === 1);
+        const cold = !s.vol[p] && !(p === BBI && s.level === 1);
         if (cold && !P.coldCalls) ok = false;
       }
       if (ok) acts.push({ type: 'call', label: s.level === 0 ? 'Limp' : 'Call', code: 'C', amount: r2(s.cur) });
@@ -162,7 +176,7 @@ function buildTree(P) {
       else if (a.type === 'raise' || a.type === 'allin') {
         c.bet[p] = a.amount; c.cur = a.amount; c.vol[p] = true;
         c.level = c.level + 1; c.lastRaiser = p; c.callers = 0;
-        for (let q = 0; q < 6; q++) if (q !== p) c.acted[q] = false;
+        for (let q = 0; q < NS; q++) if (q !== p) c.acted[q] = false;
       }
       const term = finishOrNext(c, p);
       const id = (node.id === 'root' ? '' : node.id + '-') + a.code;
@@ -177,11 +191,11 @@ function buildTree(P) {
   const root = add(makeRoot(), 'root', '', [], null);
   for (let i = 0; i < nodes.length; i++) expand(nodes[i]);
 
-  // Precompute per node: pot, inv[6], active list, and for terminals the realization factors.
+  // Precompute per node: pot, inv[seats], active list, and for terminals the realization factors.
   for (const n of nodes) {
     const s = n.s;
     n.pot = r2(pot(s));
-    n.inv = [0, 1, 2, 3, 4, 5].map((p) => r2(inv(s, p)));
+    n.inv = POS.map((_, p) => r2(inv(s, p)));
     n.active = active(s);
     n.folded = s.folded.slice();
     n.toCall = n.toAct >= 0 ? r2(s.cur - s.bet[n.toAct]) : 0;
@@ -228,16 +242,20 @@ function terminalName(group, history) {
 // Spot key: the params that define the tree and its payoffs (not R, iterations or time). Realization samples belong
 // to one spot. Rake changes the payoffs, so it is part of the spot. With no rake the rake params are left out of
 // the hashed list, so the key (and the calibration samples saved under it) is the same as before rake existed.
+// The seat count is added to the hashed list only when it is not 6, with a '9max-' prefix, so six-seat keys and
+// their sample folders are unchanged.
 const SPOT_PARAMS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rakePct', 'rakeCapBb'];
 const RAKE_PARAMS = ['rakePct', 'rakeCapBb'];
 function spotKey(raw) {
   const P = normalizeParams(raw);
   const raked = RAKE_PARAMS.some((k) => P[k] > 0);
   const keys = raked ? SPOT_PARAMS : SPOT_PARAMS.filter((k) => !RAKE_PARAMS.includes(k));
-  return '6max-' + sha1(JSON.stringify(keys.map((k) => P[k]))).slice(0, 12);
+  const hashed = keys.map((k) => P[k]);
+  if (P.seats !== DEFAULT_SEATS) hashed.push(P.seats);
+  return P.seats + 'max-' + sha1(JSON.stringify(hashed)).slice(0, 12);
 }
 
-module.exports = { POS, POST, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };
+module.exports = { SEAT_COUNTS, DEFAULT_SEATS, seatNames, postOrder, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };
 
 if (require.main === module) {
   const P = normalizeParams(JSON.parse(process.argv[2] || '{}'));

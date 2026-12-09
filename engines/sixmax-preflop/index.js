@@ -1,11 +1,11 @@
 'use strict';
-// Engine 'sixmax-preflop': 6-max preflop (UTG..BB), ChipEV, CFR+ over 169 hand classes.
+// Engine 'sixmax-preflop': 6-max (or nine-seat) preflop (UTG..BB), ChipEV, CFR+ over 169 hand classes.
 // See README.md and CONTRACT.md.
 const path = require('path');
 const { Worker } = require('worker_threads');
 const { sha1, toBase64, fromBase64, files } = require('../../lib/platform');
 const { className, COMBOS } = require('../../lib/equity');
-const { POS, normalizeParams, buildTree, spotKey } = require('./tree');
+const { seatNames, normalizeParams, buildTree, spotKey } = require('./tree');
 const realization = require('../../lib/realization');
 
 const VERSION = 6; // 6: rakePct / rakeCapBb added (a rake-free solve is unchanged, but files are not shared with v5)
@@ -13,6 +13,7 @@ const CACHE = path.join(__dirname, '..', '..', 'cache');
 const H = 169;
 
 const params = [
+  { name: 'seats', type: 'select', options: [6, 9], default: 6, label: 'Seats at the table (6 or 9)' },
   { name: 'stack', type: 'number', default: 100, min: 10, max: 300, step: 1, label: 'Stack (bb)' },
   { name: 'ante', type: 'number', default: 0, min: 0, max: 3, step: 0.1, label: 'BB ante (bb, 0 = cash; MTT: 1)' },
   { name: 'open', type: 'number', default: 0, min: 0, max: 10, step: 0.1, label: 'Open size UTG-BTN (bb, 0 = auto: 2.5, or 2.1 with ante)' },
@@ -115,6 +116,7 @@ function wrap(P, tree, offs, data, stats, mass, table) {
   stats = { ...stats, spotKey: sk, calibration: calibrationInfo(P, tree, mass, table) };
   stats.realization = calib.size ? `calibrated (${calib.size} group${calib.size === 1 ? '' : 's'}, ${table.info})`
     : P.realization === 'calibrated' ? 'flat (no calibration samples for this spot)' : 'flat';
+  const POS = seatNames(P.seats);
   function players(n) {
     return POS.map((pos, p) => ({ pos, stack: r2(P.stack - n.inv[p]), invested: n.inv[p], folded: n.folded[p] }));
   }
@@ -175,7 +177,7 @@ function wrap(P, tree, offs, data, stats, mass, table) {
     }
     return node;
   }
-  return { root: 'root', getNode, stats };
+  return { root: 'root', seats: P.seats, getNode, stats };
 }
 
 async function solve(raw = {}, onProgress = () => {}, opts = {}) {
@@ -196,7 +198,7 @@ async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   const prev = chain;
   let release;
   chain = new Promise((r) => { release = r; });
-  onProgress(0, 'waiting for the previous 6-max solve');
+  onProgress(0, 'waiting for the previous preflop solve');
   await prev;
   try {
     const res = await runWorker(P, opts.threads || 4, onProgress, calib);
@@ -210,14 +212,14 @@ async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   } finally { release(); }
 }
 
-// RFI of a solution: share of hands (combos) that do not fold at the root, per seat UTG, HJ, CO, BTN, SB, in %
-// (2 decimals). Walks the first action (fold) of each seat to the next.
+// RFI of a solution: share of hands (combos) that do not fold at the root, per seat before the BB (UTG, HJ, CO, BTN,
+// SB at six seats; UTG to SB at nine), in % (2 decimals). Walks the first action (fold) of each seat to the next.
 function rfi(sol) {
   const idx = {};
   for (let i = 0; i < H; i++) idx[className(i)] = i;
   const out = {};
   let id = sol.root;
-  for (const pos of ['UTG', 'HJ', 'CO', 'BTN', 'SB']) {
+  for (const pos of seatNames(sol.seats).slice(0, -1)) {
     const n = sol.getNode(id);
     let tot = 0, fold = 0;
     for (const [h, d] of Object.entries(n.hands)) { const c = COMBOS[idx[h]].length * d.weight; tot += c; fold += c * d.strategy[0]; }
@@ -232,6 +234,7 @@ function rfi(sol) {
 function cacheFile(raw, table) {
   const P = normalizeParams(raw);
   const solveKey = { ...P }; delete solveKey.maxSeconds; delete solveKey.realization;
+  if (solveKey.seats === 6) delete solveKey.seats; // six-seat cache files keep their old names
   const key = { v: VERSION, P: solveKey };
   if (table) key.tv = table.version;
   return path.join(CACHE, `sixmax-preflop-${sha1(JSON.stringify(key)).slice(0, 16)}.json`);

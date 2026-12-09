@@ -6,21 +6,22 @@
 // Sync: SharedArrayBuffer + Atomics (one barrier per phase), results via MessageChannel.
 const { Worker, parentPort, workerData, MessageChannel } = require('worker_threads');
 const { loadEquity } = require('../../lib/equity');
-const { buildTree } = require('./tree');
+const { buildTree, seatNames } = require('./tree');
 const { Core, Ref, buildMatrices, PRIOR, H } = require('./core');
 
-const SLOT = 19 * H; // reach 6*H, F H, V 6*H, M 6*H
+// One slot per cut: reach seats*H, F H, V seats*H, M seats*H.
+const slotSize = (seats) => (1 + 3 * seats) * H;
 const C_GEN = 0, C_DONE = 1, C_CMD = 2, C_ARG = 3;
 const CMD_CFR = 1, CMD_EVAL = 2, CMD_BR = 3, CMD_DUMP = 4, CMD_EXIT = 9;
 
-function slotViews(f64, k) {
-  const base = k * SLOT;
+function slotViews(f64, k, seats) {
+  const base = k * slotSize(seats);
   const view = (o, n) => f64.subarray(base + o, base + o + n);
   const reach = [], V = [], M = [];
-  for (let q = 0; q < 6; q++) reach.push(view(q * H, H));
-  const F = view(6 * H, H);
-  for (let q = 0; q < 6; q++) V.push(view(7 * H + q * H, H));
-  for (let q = 0; q < 6; q++) M.push(view(13 * H + q * H, H));
+  for (let q = 0; q < seats; q++) reach.push(view(q * H, H));
+  const F = view(seats * H, H);
+  for (let q = 0; q < seats; q++) V.push(view((seats + 1) * H + q * H, H));
+  for (let q = 0; q < seats; q++) M.push(view((2 * seats + 1) * H + q * H, H));
   return { reach, F, V, M, refs: reach.map((v) => new Ref(v)) };
 }
 
@@ -81,7 +82,7 @@ async function helperMain() {
   cutRoot = S.cuts;
   const core = new Core(S.tree, P, S.mats);
   const f64 = new Float64Array(sab), ctrl = new Int32Array(ctrlSab);
-  const slots = S.cuts.map((c, k) => slotViews(f64, k));
+  const slots = S.cuts.map((c, k) => slotViews(f64, k, P.seats));
   const mine = S.cuts.map((c, k) => k).filter((k) => S.owner[k] === index);
   let gen = 0;
   Atomics.add(ctrl, C_DONE, 1); Atomics.notify(ctrl, C_DONE); // ready
@@ -113,10 +114,10 @@ async function masterMain() {
   const S = setup(P, E, W, nThreads, calib);
   cutRoot = S.cuts;
   const nodes = S.nodes;
-  const sab = new SharedArrayBuffer(S.cuts.length * SLOT * 8);
+  const sab = new SharedArrayBuffer(S.cuts.length * slotSize(P.seats) * 8);
   const ctrlSab = new SharedArrayBuffer(64);
   const f64 = new Float64Array(sab), ctrl = new Int32Array(ctrlSab);
-  const slots = S.cuts.map((c, k) => slotViews(f64, k));
+  const slots = S.cuts.map((c, k) => slotViews(f64, k, P.seats));
   const core = new Core(S.tree, P, S.mats);
   core.slotIO = (k) => slots[k];
   const mine = S.cuts.map((c, k) => k).filter((k) => S.owner[k] === 0);
@@ -135,7 +136,7 @@ async function masterMain() {
     core.mode = cmd === CMD_CFR ? 'cfr' : cmd === CMD_EVAL ? 'eval' : 'br';
     if (cmd === CMD_CFR) core.t = arg; else if (cmd === CMD_BR) core.br = arg;
     const F1 = new Float64Array(H).fill(1);
-    const rootReach = new Array(6).fill(core.ones);
+    const rootReach = new Array(P.seats).fill(core.ones);
     core.ones.inv();
     core.spine = true; core.phase = 'collect';
     core.walk(nodes[S.tree.root], rootReach, F1, 0);
@@ -150,7 +151,7 @@ async function masterMain() {
     core.spine = false;
     // Root value per player in bb (average over the deal).
     const vals = [];
-    for (let q = 0; q < 6; q++) { let s = 0; for (let h = 0; h < H; h++) s += PRIOR[h] * out.V[q][h]; vals.push(s); }
+    for (let q = 0; q < P.seats; q++) { let s = 0; for (let h = 0; h < H; h++) s += PRIOR[h] * out.V[q][h]; vals.push(s); }
     return vals;
   };
 
@@ -182,13 +183,13 @@ async function masterMain() {
   // Expected rake per deal (bb): reach mass of each raked terminal times its rake.
   let rakeTaken = 0;
   for (const n of nodes) { const d = evalData.get(n.idx); if (d && d.ranges && n.rake > 0) rakeTaken += n.rake * d.mass; }
-  // Exploitability = the mean over the 6 players of (best-response value - current value). Each player's gain is
+  // Exploitability = the mean over the players of (best-response value - current value). Each player's gain is
   // measured on its own, against the others' average strategies, so this stays valid when the game is not
   // zero-sum (rake, and the small approximation residual already present without rake). It is not 2 x one
   // player's gain, and no step assumes the values add up to zero.
   let expl = 0;
   const gains = [];
-  for (let b = 0; b < 6; b++) {
+  for (let b = 0; b < P.seats; b++) {
     const br = command(CMD_BR, b);
     gains.push(br[b] - ev[b]);
     expl += br[b] - ev[b];
@@ -230,11 +231,11 @@ async function masterMain() {
   const rootPot = 1.5 + P.ante;
   const stats = {
     iterations: t,
-    exploitabilityPctPot: (100 * (expl / 6)) / rootPot,
-    exploitabilityBb: expl / 6,
-    brGainBb: Object.fromEntries(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].map((p, i) => [p, +gains[i].toFixed(4)])),
-    rakeTakenBb: +rakeTaken.toFixed(5), // expected rake per deal; with rake on, the six values add up to about minus this
-    evBb: Object.fromEntries(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].map((p, i) => [p, +ev[i].toFixed(4)])),
+    exploitabilityPctPot: (100 * (expl / P.seats)) / rootPot,
+    exploitabilityBb: expl / P.seats,
+    brGainBb: Object.fromEntries(seatNames(P.seats).map((p, i) => [p, +gains[i].toFixed(4)])),
+    rakeTakenBb: +rakeTaken.toFixed(5), // expected rake per deal; with rake on, the seat values add up to about minus this
+    evBb: Object.fromEntries(seatNames(P.seats).map((p, i) => [p, +ev[i].toFixed(4)])),
     ms: Date.now() - t0,
     solveMs,
     nodes: nodes.length,

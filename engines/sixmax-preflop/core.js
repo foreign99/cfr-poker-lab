@@ -58,13 +58,14 @@ class Core {
   constructor(tree, P, mats) {
     this.nodes = tree.nodes;
     this.P = P;
+    this.seats = P.seats;
     this.WnT = mats.WnT; this.WS = mats.WS;
     this.stamp = 0;
     this.mode = 'cfr'; // cfr | eval | br
     this.br = -1;
     this.t = 1;
     this.spine = false; this.phase = 'run';
-    this.slotIO = null; // function(cut) -> { reach:[6 Float64Array], F, V, M }
+    this.slotIO = null; // function(cut) -> { reach:[one Float64Array per seat], F, V, M }
     this.refs = new Map();
     this.pool = [];
     this.ones = new Ref(new Float64Array(H).fill(1));
@@ -80,8 +81,8 @@ class Core {
   level(d) {
     let b = this.pool[d];
     if (!b) {
-      b = { V: Array.from({ length: 6 }, () => new Float64Array(H)), M: Array.from({ length: 6 }, () => new Float64Array(H)),
-        Va: Array.from({ length: 6 }, () => new Float64Array(H)), F: new Float64Array(H), reach: new Array(6), sig: new Float64Array(6 * H) };
+      const per = () => Array.from({ length: this.seats }, () => new Float64Array(H));
+      b = { V: per(), M: per(), Va: per(), F: new Float64Array(H), reach: new Array(this.seats), sig: new Float64Array(6 * H) };
       this.pool[d] = b;
     }
     return b;
@@ -189,7 +190,7 @@ class Core {
       for (let h = 0; h < H; h++) v[h] = rp[h] * sig[a * H + h];
       ref.inv();
       const cr = nxt.reach;
-      for (let q = 0; q < 6; q++) cr[q] = reach[q];
+      for (let q = 0; q < this.seats; q++) cr[q] = reach[q];
       cr[p] = ref;
       let Fc = F;
       if (isFold) {
@@ -201,7 +202,7 @@ class Core {
       if (this.spine && c.cut >= 0) {
         const slot = this.slotIO(c.cut);
         if (collect) {
-          for (let q = 0; q < 6; q++) slot.reach[q].set(cr[q].v);
+          for (let q = 0; q < this.seats; q++) slot.reach[q].set(cr[q].v);
           slot.F.set(Fc);
           continue;
         }
