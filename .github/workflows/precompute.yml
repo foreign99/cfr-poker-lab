@@ -279,6 +279,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
         with:
           name: cfr-data-undamped
+          overwrite: true
           path: data
           if-no-files-found: error
           retention-days: 7
@@ -302,6 +303,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: cfr-data
+          overwrite: true
           path: dist
           if-no-files-found: error
           retention-days: 7
