@@ -2,6 +2,11 @@
 
 6-max preflop solver (UTG, HJ, CO, BTN, SB, BB), ChipEV, 169 hand classes. Kind `sixmax-preflop`.
 
+The spot parameter `seats` is 6 (default) or 9; anything else is rejected. Nine seats are UTG, UTG+1, UTG+2, LJ, HJ, CO,
+BTN, SB, BB. A nine-seat solve takes about 1 s per iteration and about 8 GB of memory, so `seats` is not in the web
+form (the `params` list) and is meant for the tools and presets (`rake5-open-2.5bb-9max`). Give such a spot a high
+`maxSeconds` (the preset uses 1800), or the solve stops early; the tools fail when that happens.
+
 Files: `tree.js` (params + game tree), `core.js` (CFR+ walk, terminal values), `worker.js`
 (threads), `index.js` (engine interface, cache, `getNode`), `test.js`.
 
@@ -93,12 +98,14 @@ number of raises). The default tree has 45 groups.
 ## Algorithm
 
 Vector CFR+ (regret floor at 0, linear average strategy, simultaneous updates) over 169 classes
-per node. One walk per iteration updates all six players. The tree is split into about 116
+per node. One walk per iteration updates all players (six, or nine with `seats` 9). The tree is split into about 116
 subtrees; the master thread walks the top of the tree and 4 threads (master + 3 helpers, all
 `worker_threads`) walk the subtrees in parallel. Sync through `SharedArrayBuffer` + `Atomics`.
-After the solve, one walk with the average strategy gives the EVs and reaches, and six
-best-response walks give the exploitability (average best-response gain per player, as % of the
+After the solve, one walk with the average strategy gives the EVs and reaches, and one
+best-response walk per player gives the exploitability (average best-response gain per player, as % of the
 starting pot 1.5 + ante). The main thread only receives progress and the packed result.
+
+Spot keys: six seats `6max-<hash>` (unchanged by the `seats` parameter), nine seats `9max-<hash>`.
 
 Results are cached in `cache/sixmax-preflop-<hash>.json` (about 28 MB, loads in about 50 ms).
 

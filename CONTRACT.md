@@ -156,9 +156,11 @@ value each player's hand as `pot * equity * R`, where `R` = equity realization:
   flop root) and should give `stats.rootEq` (same shape, equity vs the opponent range), plus `solveStats(params)`.
 - `lib/realization.js` builds the table; `tools/calibrate-hu.js` writes the same samples (batch fill).
 - 6-max: `params.source = { kind: 'sixmax-preflop', spotKey, terminalKey, group }` (from `node.terminal.spotKey`,
-  `.key`, `.group` of a heads-up sixmax-preflop flop terminal; `spotKey` = `6max-<hash>`, `key` = node id). The sample is
+  `.key`, `.group` of a heads-up sixmax-preflop flop terminal; `spotKey` = `6max-<hash>`, or `9max-<hash>` when the spot has `seats: 9`; `key` = node id). The sample is
   the same file, plus `group`, `oop` and `ip` (positions, e.g. `ev: { BTN: {...}, BB: {...} }`). A group is
   `<pot type> <IP pos> vs <OOP pos>`, pot type `LIMP` | `SRP` | `3BP` | `4BP` (e.g. `SRP BTN vs BB`).
+  The spot parameter `seats` (6 default, or 9) sets the positions: six are UTG, HJ, CO, BTN, SB, BB; nine are UTG,
+  UTG+1, UTG+2, LJ, HJ, CO, BTN, SB, BB (e.g. `SRP UTG+1 vs BB`).
   `sample.flops` in the status answer counts the samples of the group, and the answer adds `sample.group`.
   `buildGroupTable()` pools all terminals of a group; `tools/calibrate-sixmax.js` is the batch fill.
   6-max flop terminals also carry `terminal.name`, `terminal.mass` (share of all deals that reach it) and
