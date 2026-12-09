@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'damp-tool-'));
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const { className } = require('../lib/equity');
-const { runDamp, runSeed, convergenceLine } = require('./damp-table');
+const { runDamp, runSeed, runReseed, convergenceLine } = require('./damp-table');
 
 let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
@@ -175,6 +175,41 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     const iAA = cl('AA'), iKK = cl('KK');
     check('seed: a class only the newer folder measured takes its value, no blend', a2.BTNmeas[iAA] === 0 && b2.BTNmeas[iAA] === 1 && tt.BTN[iAA] === b2.BTN[iAA] && tt.BTN[iAA] !== +((a2.BTN[iAA] + b2.BTN[iAA]) / 2).toFixed(4));
     check('seed: a class only the older folder measured keeps its value; flags are the union', tt.BTN[iKK] === a2.BTN[iKK] && tt.BTNmeas[iAA] === 1 && tt.BTNmeas[iKK] === 1);
+  }
+
+  // ---- estimator: recorded in the file, never blended across estimators ----
+  {
+    const BAL = 'balanced';
+    const de = dirOf('est'); fill(de, ['t1', 't2'], 20);
+    const re1 = await run(de, { version: null, round: 0 }, { estimator: BAL });
+    const te1 = load(de), raw1 = JSON.parse(fs.readFileSync(path.join(damped(de), 'r01.json'), 'utf8'));
+    check('estimator: round 1 file records the estimator and its parameters', re1.round === 1 && raw1.estimator && raw1.estimator.name === 'balanced' && raw1.estimator.minSide === 2 && raw1.estimator.smooth === 0.5 && te1.estimator.name === 'balanced');
+    check('estimator: the default estimator leaves no estimator field in its file', JSON.parse(fs.readFileSync(path.join(damped(d), 'r02.json'), 'utf8')).estimator === undefined && load(d).estimator === undefined);
+    check('estimator: group tables of the round carry the fill flags', te1.groups[gB].BTNfill && te1.groups[gB].BTNfill.length === 169);
+    fill(de, ['t1'], 4, 0.5, '2026-12-02T00:00:00Z');
+    const R2e = termsOf(['t1'], 0.5);
+    check('estimator: a default round on a balanced parent is refused, nothing written', await rejects(() => run(de, { version: te1.version, round: 1 }, { terminals: R2e }), /refusing to blend/) && dampedFiles(de).join() === 'r01.json');
+    check('estimator: a balanced round on a default parent is refused', await rejects(() => run(d, { version: load(d).version, round: 2 }, { terminals: R2e, estimator: BAL }), /refusing to blend/) && dampedFiles(d).join() === 'r01.json,r02.json');
+    check('estimator: an unknown estimator is refused', await rejects(() => run(de, { version: te1.version, round: 1 }, { terminals: R2e, estimator: 'fancy' }), /unknown estimator/));
+    const re2 = await run(de, { version: te1.version, round: 1 }, { terminals: R2e, estimator: BAL });
+    const te2 = load(de);
+    check('estimator: the same estimator blends and keeps the record', re2.round === 2 && te2.estimator.name === 'balanced' && te2.damped.parent === te1.version);
+    // seed
+    const Ts = dirOf('seedest');
+    await runSeed({ spot: SPOT, from: [de], round: 1, dir: Ts, iterations: ITER, estimator: BAL });
+    check('estimator: a seed records it too', load(Ts).estimator.name === 'balanced');
+    // reseed from the default-estimator table in d
+    const before = dampedFiles(d).join();
+    const dry = await runReseed({ spot: SPOT, from: d, dir: dirOf('reseed'), iterations: ITER, dry: true });
+    check('reseed --dry names the next round file and writes nothing', dry.dry && /r03\.json$/.test(dry.file) && !fs.existsSync(dirOf('reseed')));
+    const rs = await runReseed({ spot: SPOT, from: d, dir: dirOf('reseed'), iterations: ITER });
+    const tr = load(dirOf('reseed')), old = load(d);
+    check('reseed: saved as the next round with the estimator, the parent and both RFI rows', rs.round === 3 && tr.damped.round === 3 && tr.estimator.name === 'balanced' && tr.damped.parent === old.version && SEATS.every((x) => tr.damped.rfi.damped[x] > 0 && tr.damped.rfi.measured[x] > 0));
+    check('reseed: the source folder is unchanged', dampedFiles(d).join() === before && load(d).version === old.version);
+    check('reseed: refuses a table that already uses the estimator', await rejects(() => runReseed({ spot: SPOT, from: dirOf('reseed'), dir: dirOf('reseed2'), iterations: ITER }), /already uses/));
+    check('reseed: refuses an existing target', await rejects(() => runReseed({ spot: SPOT, from: d, dir: dirOf('reseed'), iterations: ITER }), /never overwritten/));
+    const rc = cli(['--reseed', '--preset', 'rake5-open-2.5bb', '--dir', dirOf('reseed3')]);
+    check('CLI: --reseed without --from is refused with exit 1', rc.status === 1 && /refused/.test(rc.stderr));
   }
 
   // ---- CLI: exit code 1 on each refusal, nothing written ----

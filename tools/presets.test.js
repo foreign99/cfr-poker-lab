@@ -49,6 +49,9 @@ for (const [name, p] of Object.entries(reportPresets)) {
 }
 for (const [name, p] of Object.entries(calPresets)) {
   check(`sixmax-calibration ${name}: fields`, typeof p.title === 'string' && p.spot && typeof p.spot === 'object' && (p.group || p.groups));
+  let estimatorOk = true;
+  try { require('../lib/realization-balanced').estimatorSpec(p.estimator); } catch (e) { estimatorOk = false; }
+  check(`sixmax-calibration ${name}: estimator (optional) is known`, estimatorOk, p.estimator === undefined ? 'default' : String(p.estimator));
 }
 
 // ---- 6-max terminals in the game tree (no solve) ----

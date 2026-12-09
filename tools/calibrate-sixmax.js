@@ -16,6 +16,7 @@
 // Usage: node tools/calibrate-sixmax.js [--dir <samples dir>] [spot: --stack 100 --ante 0 --open 0 ...]
 //        [--groups 8 | --group "3BP CO vs BB,4BP CO vs BB"] [--terms 1] [--flops 20] [--rounds 1]
 //        [--parallel 1] [--threads 4] [--target 1] [--maxSeconds 300] [--maxExpl 3] [--budgetMin 0] [--iterations 1000] [--start flat] [--dry] [--damp [alpha]]
+//        [--estimator balanced]
 // --maxExpl: a solve that ends above this exploitability (% pot) is not saved, and such an old sample is solved again.
 // --start: preflop solve that gives the terminals and ranges of round 1: flat (default; stays the same while samples
 //          are added, so chunked runs resume) or calibrated (uses the samples that exist).
@@ -23,6 +24,9 @@
 //          (tools/damp-table.js runDamp, alpha default 0.5) so the next preflop solve and the final solve use it. Needs --start calibrated
 //          for rounds that continue a loop. Not with --plan or --jobs (the workflow runs tools/damp-table.js after the merge).
 // Rake: --rakePct 5 --rakeCapBb 3 (part of the spot, so a raked spot has its own samples). Preflop and postflop solves both use it.
+// --estimator balanced: build the group tables from the samples with the balanced estimator (lib/realization-balanced.js: hit and miss
+//          flops reweighted per hand, then smoothed across neighbouring hands). Also a preset field. The plan records it and
+//          tools/damp-table.js uses it (and refuses to blend with a damped table made by another estimator). Default: the plain estimator.
 // --dir (or --samples-dir): sample folder (default cache/realization-samples, the folder the server reads).
 // --preset <name>: spot and options from tools/presets.json ("sixmax-calibration"); flags given on the command line win.
 //
@@ -49,6 +53,7 @@ const { className } = require('../lib/equity');
 const six = require('../engines/sixmax-preflop');
 const postflop = require('../lib/postflop');
 const RZ = require('../lib/realization');
+const B = require('../lib/realization-balanced');
 const { runDamp } = require('./damp-table');
 const { parseShard, shardSlice } = require('../lib/shard');
 
@@ -72,13 +77,14 @@ const OPT = {
   terms: Number(opt('terms', 1)), flops: Number(opt('flops', 20)), rounds: Number(opt('rounds', 1)),
   parallel: Number(opt('parallel', 1)), threads: Number(opt('threads', 4)), target: Number(opt('target', 1)),
   maxSeconds: Number(opt('maxSeconds', 300)), maxExpl: Number(opt('maxExpl', 3)), budgetMin: Number(opt('budgetMin', 0)), iterations: Number(opt('iterations', 1000)),
-  start: String(opt('start', 'flat')), dry: !!arg('dry', false),
+  start: String(opt('start', 'flat')), estimator: opt('estimator', null), dry: !!arg('dry', false),
   plan: arg('plan') ? String(arg('plan')) : null, jobs: arg('jobs') ? String(arg('jobs')) : null, force: !!arg('force', false),
   shard: parseShard(arg('shard')),
   damp: arg('damp') ? (arg('damp') === true ? RZ.DAMP_ALPHA : Number(arg('damp'))) : null,
 };
 if (OPT.plan || OPT.jobs) OPT.rounds = 1;
 
+try { OPT.estimator = B.estimatorSpec(OPT.estimator === true ? undefined : OPT.estimator); } catch (e) { console.error(e.message); process.exit(1); }
 const P0 = six.normalizeParams(spot);
 const KEY = six.spotKey(P0);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -229,7 +235,7 @@ async function runShard() {
     if (OPT.plan) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { group: t.group, name: t.name, mass: t.mass, flop: t.flop }]));
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
-        done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
+        done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));
       log(`plan: ${jobs.length} jobs to solve, ${plan.done} samples already current; written to ${OPT.plan}`);
       process.exit(0);
@@ -250,7 +256,7 @@ async function runShard() {
     if (failed) log(`round ${round}: ${failed} solves above ${OPT.maxExpl}% pot, not saved`);
 
     const currentRanges = Object.fromEntries(chosen.map((t) => [t.key, t.flop.ranges]));
-    const table = RZ.buildGroupTable(KEY, { rIp: P0.rIp, rOop: P0.rOop, currentRanges });
+    const table = RZ.buildGroupTable(KEY, { rIp: P0.rIp, rOop: P0.rOop, currentRanges, estimator: OPT.estimator });
     for (const g of picked) {
       const e = table && table.groups[g.group];
       if (!e) continue;
@@ -261,7 +267,7 @@ async function runShard() {
     if (skipped) { stopped = true; break; }
     if (OPT.damp !== null) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { flop: t.flop }]));
-      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations });
+      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations, estimator: OPT.estimator });
       log(`round ${round}: damped table r${String(r.round).padStart(2, '0')} saved, ${r.file}`);
     }
   }

@@ -13,6 +13,14 @@
 //   node tools/damp-table.js --seed --preset <name> --from <dirA> --from <dirB> ... --round N --dir <target> [--alpha 0.5]
 //       first damped table from earlier sample folders (oldest first): D = T_A, then blended with T_B, ...
 //       Written under <target>/<spotKey>/damped/rN.json.
+//   node tools/damp-table.js --reseed --preset <name> --from <dir> --dir <target> [--round N] [--iterations n] [--dry]
+//       new seed for the balanced estimator: the newest damped table in <dir> (made with the default estimator), corrected per
+//       class with the balanced estimator from the samples in <dir> (lib/realization.js rebalanceDamped), saved as round N
+//       (default: next round) under <target>. Nothing in <dir> changes. --dry: names the file it would write, no solve.
+//
+// Estimator: --estimator balanced (or "estimator" in the preset, or in the plan: calibrate-sixmax.js writes it there) builds T_k
+// with the balanced estimator of lib/realization-balanced.js; the damped file records it ("estimator" field, absent for the default).
+// A table is never blended with a parent built by another estimator: runDamp refuses, and --reseed is the way to switch.
 //
 // First damped round of a spot with no earlier damped table (plan mode): there is nothing to blend with, so D_1 = T_1
 // (alpha 1 is stored in the file). Seeds are the way to start with a blend of two rounds.
@@ -24,6 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
+const B = require('../lib/realization-balanced');
 
 const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
 const STEP_LIMIT = 1.0, MEASURED_LIMIT = 2.0, MAX_EXPL = 5; // MAX_EXPL: the library's default for samples that count
@@ -31,6 +40,7 @@ const two = (n) => String(n).padStart(2, '0');
 const fmtRfi = (r) => SEATS.map((s) => `${s} ${(+r[s]).toFixed(1)}`).join(' ');
 const maxDiff = (a, b) => Math.max(...SEATS.map((s) => Math.abs(a[s] - b[s])));
 const refuse = (msg) => { const e = new Error(msg); e.refusal = true; return e; };
+const estimatorOf = (x) => { try { return B.estimatorSpec(x); } catch (e) { throw refuse(e.message); } };
 
 // Spot, rIp, rOop and iterations that the solves use.
 function spotParams(spot, iterations) {
@@ -90,24 +100,26 @@ async function runDamp(o) {
   if (o.spotKey && o.spotKey !== key) throw refuse(`the plan is for spot ${o.spotKey}, its parameters give ${key}`);
   const dir = o.dir;
   if (!o.parent || o.parent.round === undefined) throw refuse('the plan has no "table" field (made by an older calibrate-sixmax.js): cannot check which table it used');
+  const estimator = estimatorOf(o.estimator);
   const prev = RZ.loadDampedTable(key, { dir });
+  if (prev && !B.sameEstimator(prev.estimator, estimator)) throw refuse(`the newest damped table in ${dir} uses the ${B.describe(estimatorOf(prev.estimator))} estimator, this round ${B.describe(estimator)}: refusing to blend (use --reseed to start a new seed); nothing written`);
   if (o.parent.round > 0) {
     if (!prev || prev.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prev ? prev.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
   } else if (prev) throw refuse(`${dir} has damped table r${two(prev.damped.round)} but the plan used none: nothing written`);
   const cov = coverageOf(key, o.terminals, o.flops, dir);
   if (cov.coverage < minCoverage) throw refuse(`coverage ${cov.coverage} (${cov.have} of ${cov.want} samples with the round's ranges) is below ${minCoverage}: nothing written`);
   const currentRanges = Object.fromEntries(Object.entries(o.terminals).map(([k, t]) => [k, t.flop ? t.flop.ranges : t.ranges]));
-  const T = RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true });
+  const T = RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator });
   if (!T || !Object.keys(T.groups).length) throw refuse('no samples with the round\'s ranges: nothing written');
   const round = prev ? prev.damped.round + 1 : 1;
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
   const used = prev ? alpha : 1; // first damped round: nothing to blend with
-  const D = prev ? RZ.dampGroupTables(prev, T, alpha) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)) };
+  const D = prev ? RZ.dampGroupTables(prev, T, alpha) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)), ...(estimator ? { estimator } : {}) };
   // Measured = T_k laid over the previous damped table, so groups and classes this round did not solve keep their
   // damped values instead of falling back to flat (that would bias the measured gap). First round: T_k alone.
   const overD = prev ? RZ.dampGroupTables(prev, T, 1) : T;
   const rfi = { measured: await rfiFrom(sp, overD, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
-  const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups }, { dir });
+  const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator }, { dir });
   const prevRfi = prev && prev.damped.rfi && prev.damped.rfi.damped;
   const line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test');
   report(line, [['measured', rfi.measured], ['damped', rfi.damped], ...(prevRfi ? [['previous damped', prevRfi]] : [])]);
@@ -123,19 +135,48 @@ async function runSeed(o) {
   const key = six.spotKey(sp.P);
   const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(o.round)}.json`);
   if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
+  const estimator = estimatorOf(o.estimator);
   const tables = o.from.map((d) => {
-    const t = RZ.buildGroupTable(key, { ...sp.rz, dir: path.resolve(d) });
+    const t = RZ.buildGroupTable(key, { ...sp.rz, dir: path.resolve(d), estimator });
     if (!t) throw refuse(`no samples for spot ${key} in ${d}`);
     return t;
   });
-  let D = { key, alpha: 1, groups: tables[0].groups };
+  let D = { key, alpha: 1, groups: tables[0].groups, ...(estimator ? { estimator } : {}) };
   for (const t of tables.slice(1)) D = RZ.dampGroupTables(D, t, alpha);
   const last = tables[tables.length - 1];
   const rfi = { measured: await rfiFrom(sp, last, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped seed (not saved yet)' }, 'damped') };
-  const file = RZ.saveDampedTable(key, { round: o.round, alpha, parent: null, coverage: null, rfi, groups: D.groups }, { dir: o.dir });
+  const file = RZ.saveDampedTable(key, { round: o.round, alpha, parent: null, coverage: null, rfi, groups: D.groups, estimator }, { dir: o.dir });
   report(convergenceLine(key, o.round, alpha, null, rfi, null, `seed from ${o.from.length} folder(s)`), [['measured (last folder)', rfi.measured], ['damped seed', rfi.damped]]);
   return { round: o.round, file, rfi };
 }
+
+// Reseed: o { spot, from (dir with the damped table and its samples), dir (target), round, iterations, estimator, dry }.
+async function runReseed(o) {
+  const estimator = estimatorOf(o.estimator || B.NAME);
+  if (!o.from) throw refuse('--reseed needs --from <dir>');
+  const sp = spotParams(o.spot, o.iterations || 1000);
+  const key = six.spotKey(sp.P);
+  const from = path.resolve(o.from);
+  const prev = RZ.loadDampedTable(key, { dir: from });
+  if (!prev) throw refuse(`no damped table for spot ${key} in ${from}`);
+  if (prev.estimator) throw refuse(`the damped table in ${from} already uses the ${prev.estimator.name} estimator`);
+  const round = o.round === undefined ? prev.damped.round + 1 : o.round;
+  if (!Number.isInteger(round) || round < 1) throw refuse('--round must be a whole number of at least 1');
+  const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(round)}.json`);
+  if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
+  if (o.dry) { console.log(`reseed ${key}: would write ${target} (from ${prev.version}, ${B.describe(estimator)}); nothing solved or written`); return { round, file: target, dry: true }; }
+  const D = RZ.rebalanceDamped(key, prev, { ...sp.rz, dir: from, estimator });
+  const T = RZ.buildGroupTable(key, { ...sp.rz, dir: from, estimator });
+  if (!T) throw refuse(`no samples for spot ${key} in ${from}`);
+  const rfi = { measured: await rfiFrom(sp, RZ.dampGroupTables(D, T, 1), 'measured'), damped: await rfiFrom(sp, { ...D, info: 'reseeded (not saved yet)' }, 'damped') };
+  const file = RZ.saveDampedTable(key, { round, alpha: D.alpha, parent: prev.version, coverage: null, rfi, groups: D.groups, estimator }, { dir: o.dir });
+  report(convergenceLine(key, round, D.alpha, null, rfi, null, `reseed of ${prev.version}, ${B.describe(estimator)}`), [['measured (samples laid over the seed)', rfi.measured], ['reseeded', rfi.damped]]);
+  return { round, file, rfi };
+}
+
+// The estimator of a plan round: the flag if given, else the plan's (calibrate-sixmax.js records it). A mismatch with the
+// newest damped table is refused by runDamp.
+const planEstimator = (plan, flag) => (flag !== undefined ? flag : plan.estimator);
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -144,20 +185,29 @@ async function main() {
   const dir = arg('dir');
   if (!dir || dir === true) throw refuse('--dir <samples dir> is required');
   const common = { dir: path.resolve(String(dir)), alpha: arg('alpha'), iterations: arg('iterations') ? Number(arg('iterations')) : undefined };
+  const estimatorArg = arg('estimator') === true ? undefined : arg('estimator');
   if (arg('seed')) {
     const name = arg('preset');
     const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
     if (!presets[name]) throw refuse(`unknown preset ${name}`);
     const pr = presets[name];
-    return runSeed({ ...common, spot: pr.spot || {}, from: all('from'), round: Number(arg('round')), iterations: common.iterations || pr.iterations });
+    return runSeed({ ...common, spot: pr.spot || {}, from: all('from'), round: Number(arg('round')), iterations: common.iterations || pr.iterations, estimator: estimatorArg || pr.estimator });
+  }
+  if (arg('reseed')) {
+    const name = arg('preset');
+    const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
+    if (!presets[name]) throw refuse(`unknown preset ${name}`);
+    const pr = presets[name];
+    return runReseed({ ...common, spot: pr.spot || {}, from: arg('from'), round: arg('round') ? Number(arg('round')) : undefined, iterations: common.iterations || pr.iterations,
+      estimator: estimatorArg || pr.estimator, dry: !!arg('dry', false) });
   }
   const planFile = arg('plan');
   if (!planFile || planFile === true) throw refuse('give --plan plan.json or --seed');
   const plan = JSON.parse(fs.readFileSync(String(planFile), 'utf8'));
   return runDamp({ ...common, spot: plan.spot, spotKey: plan.spotKey, terminals: plan.terminals, flops: plan.flops, parent: plan.table,
-    minCoverage: arg('minCoverage'), iterations: common.iterations || plan.iterations });
+    minCoverage: arg('minCoverage'), iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg) });
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, runReseed, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };
