@@ -83,6 +83,16 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- nine-seat preset: key frozen, balanced estimator, 3000 iterations, time limit for a 3000 iteration solve on a runner ----
+{
+  const p = calPresets['rake5-open-2.5bb-9max'];
+  const key = T6.spotKey(T6.normalizeParams(p.spot));
+  check('rake5-open-2.5bb-9max: spot key is still 9max-3b2085064396', key === '9max-3b2085064396', key);
+  check('rake5-open-2.5bb-9max: estimator balanced, 3000 iterations', p.estimator === 'balanced' && p.iterations === 3000);
+  check('rake5-open-2.5bb-9max: maxSeconds 5400 survives the engine clamp (about 63 min per 3000 iterations on a runner)', p.spot.maxSeconds === 5400 && T6.normalizeParams(p.spot).maxSeconds === 5400);
+  check('maxSeconds is not part of the spot key', T6.spotKey(T6.normalizeParams({ ...p.spot, maxSeconds: 1800 })) === key);
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {

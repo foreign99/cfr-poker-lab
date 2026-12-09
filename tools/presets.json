@@ -68,7 +68,9 @@
     },
     "rake5-open-2.5bb-9max": {
       "title": "9-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb: 27 early-seat groups",
-      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "seats": 9, "maxSeconds": 1800 }, "group": "SRP UTG vs BB,SRP UTG+1 vs BB,SRP UTG+2 vs BB,SRP UTG vs SB,SRP UTG+1 vs SB,SRP UTG+2 vs SB,SRP BTN vs UTG,SRP BTN vs UTG+1,SRP BTN vs UTG+2,SRP CO vs UTG,SRP CO vs UTG+1,SRP CO vs UTG+2,SRP HJ vs UTG,SRP HJ vs UTG+1,SRP HJ vs UTG+2,SRP LJ vs UTG,SRP LJ vs UTG+1,SRP LJ vs UTG+2,SRP UTG+1 vs UTG,SRP UTG+2 vs UTG,SRP UTG+2 vs UTG+1,3BP BTN vs UTG,3BP BTN vs UTG+1,3BP BTN vs UTG+2,3BP CO vs UTG,3BP CO vs UTG+1,3BP CO vs UTG+2"
+      "estimator": "balanced",
+      "iterations": 3000,
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "seats": 9, "maxSeconds": 5400 }, "group": "SRP UTG vs BB,SRP UTG+1 vs BB,SRP UTG+2 vs BB,SRP UTG vs SB,SRP UTG+1 vs SB,SRP UTG+2 vs SB,SRP BTN vs UTG,SRP BTN vs UTG+1,SRP BTN vs UTG+2,SRP CO vs UTG,SRP CO vs UTG+1,SRP CO vs UTG+2,SRP HJ vs UTG,SRP HJ vs UTG+1,SRP HJ vs UTG+2,SRP LJ vs UTG,SRP LJ vs UTG+1,SRP LJ vs UTG+2,SRP UTG+1 vs UTG,SRP UTG+2 vs UTG,SRP UTG+2 vs UTG+1,3BP BTN vs UTG,3BP BTN vs UTG+1,3BP BTN vs UTG+2,3BP CO vs UTG,3BP CO vs UTG+1,3BP CO vs UTG+2"
     },
     "rake5-open-3bb": {
       "title": "6-max cash 100bb, open 3bb (SB 3.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
