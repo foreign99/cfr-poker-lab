@@ -183,6 +183,15 @@ function allNodes(r) {
   const withSample = RZ.buildGroupTable(ft.spotKey, { rIp: 1, rOop: 0.88 });
   check('sample hook: the engine table sees the sample', !!withSample && withSample.counts['SRP UTG vs BB'] === 1);
 
+  // 7) A corrupt newest damped table fails a calibrated solve loudly (no silent flat solve).
+  const badDir = path.join(process.env.REALIZATION_SAMPLES_DIR, eng.spotKey({}), 'damped');
+  fs.mkdirSync(badDir, { recursive: true });
+  fs.writeFileSync(path.join(badDir, 'r99.json'), '{ not json');
+  let badErr = null;
+  try { await eng.solve({ iterations: 10 }, () => {}, { noCache: true }); } catch (e) { badErr = e; }
+  check('corrupt newest damped table makes a calibrated solve throw', !!badErr && /damped table/.test(badErr.message), badErr && badErr.message.slice(0, 80));
+  fs.rmSync(badDir, { recursive: true, force: true });
+
   fs.rmSync(TMP, { recursive: true, force: true }); // only the temp dir this test made
   console.log(`${fails ? 'FAILED' : 'OK'} (${fails} failures) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   process.exit(fails ? 1 : 0);

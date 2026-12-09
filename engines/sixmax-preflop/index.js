@@ -41,9 +41,11 @@ let chain = Promise.resolve();
 // (cache/realization-samples/<spotKey>/).
 function loadTable(P) {
   if (P.realization !== 'calibrated') return null;
+  const key = spotKey(P);
+  const damped = realization.loadDampedTable(key); // a corrupt damped table throws: no silent flat solve
+  if (damped) return damped;
   try {
-    const key = spotKey(P);
-    return realization.loadDampedTable(key) || realization.buildGroupTable(key, { rIp: P.rIp, rOop: P.rOop });
+    return realization.buildGroupTable(key, { rIp: P.rIp, rOop: P.rOop });
   } catch (e) { console.error('sixmax-preflop: realization table failed:', e.message); return null; }
 }
 
