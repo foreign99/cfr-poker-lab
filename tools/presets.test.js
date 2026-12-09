@@ -54,6 +54,17 @@ for (const [name, p] of Object.entries(calPresets)) {
   check(`sixmax-calibration ${name}: estimator (optional) is known`, estimatorOk, p.estimator === undefined ? 'default' : String(p.estimator));
 }
 
+// ---- the three six-player calibration presets: estimator, iterations, time limit; spot keys must never change ----
+// The samples of the final tables live under these keys; a preset field that changed one would orphan them.
+{
+  const KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6max-2aff7447f57e', 'rake5-open-3bb': '6max-5e3d3527a840' };
+  for (const [name, key] of Object.entries(KEYS)) {
+    const p = calPresets[name];
+    check(`${name}: spot key is still ${key}`, T6.spotKey(T6.normalizeParams(p.spot)) === key, T6.spotKey(T6.normalizeParams(p.spot)));
+    check(`${name}: estimator balanced, 3000 iterations, preflop time limit of at least 600 s (3,000 iterations need about 170 s on the PC, runners are slower)`, p.estimator === 'balanced' && p.iterations === 3000 && p.spot.maxSeconds >= 600 && p.spot.maxSeconds <= 1800);
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {

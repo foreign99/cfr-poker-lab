@@ -17,6 +17,7 @@ function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${na
 const rejects = async (f, re) => { try { await f(); return false; } catch (e) { return !!e.refusal && re.test(e.message); } };
 const close = (a, b) => Math.abs(a - b) < 1e-3;
 const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
+const row2 = (v) => Object.fromEntries(SEATS.map((x) => [x, v]));
 const sameRfi = (a, b) => SEATS.every((s) => a[s] === b[s]);
 
 const SPOT = { stack: 100 }, ITER = 20;
@@ -208,6 +209,21 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     check('reseed: the source folder is unchanged', dampedFiles(d).join() === before && load(d).version === old.version);
     check('reseed: refuses a table that already uses the estimator', await rejects(() => runReseed({ spot: SPOT, from: dirOf('reseed'), dir: dirOf('reseed2'), iterations: ITER }), /already uses/));
     check('reseed: refuses an existing target', await rejects(() => runReseed({ spot: SPOT, from: d, dir: dirOf('reseed'), iterations: ITER }), /never overwritten/));
+    // iterations: stored, and a round at another count than its parent's gets no verdict
+    check('iterations: stored in the damped file and read back', JSON.parse(fs.readFileSync(path.join(damped(de), 'r02.json'), 'utf8')).iterations === ITER && te2.damped.iterations === ITER);
+    const re3 = await run(de, { version: te2.version, round: 2 }, { terminals: R2e, estimator: BAL, iterations: ITER + 10 });
+    const line3 = logs[logs.length - 1] || '';
+    check('iterations: a round at another iteration count than its parent is saved but "not comparable", never converged', re3.round === 3 && re3.converged === false && /not comparable \(the parent solved 20 iterations, this round 30\)/.test(line3) && !/converged$|continue$/.test(line3), line3.slice(-80));
+    const same = await run(de, { version: load(de).version, round: 3 }, { terminals: R2e, estimator: BAL, iterations: ITER + 10 });
+    check('iterations: the same count again gives a verdict', same.round === 4 && !/not comparable/.test(logs[logs.length - 1] || ''));
+    check('iterations: a parent file without the count is not comparable either', (() => { const l = convergenceLine(KEY, 2, 0.5, 1, { measured: row2(21), damped: row2(21) }, row2(21), '', "the parent's iteration count is not recorded, this round 3000"); return /not comparable/.test(l) && !/converged$/.test(l); })());
+    // reseed: one round's folder only
+    const dx = dirOf('mixed'); fill(dx, ['t1', 't2'], 20);
+    await run(dx, { version: null, round: 0 });
+    put(dx, 't1', BOARDS[0], 4, 0.5, '2026-12-02T00:00:00Z');
+    check('reseed: a folder with samples of two rounds is refused with a clear message', await rejects(() => runReseed({ spot: SPOT, from: dx, dir: dirOf('reseedx'), iterations: ITER }), /more than one round/) && !fs.existsSync(dirOf('reseedx')));
+    const rd = cli(['--reseed', '--preset', 'rake5-open-2.5bb', '--from', d, '--from', dx, '--dir', dirOf('reseedy')]);
+    check('CLI: --reseed with two --from folders is refused with exit 1', rd.status === 1 && /one --from folder/.test(rd.stderr));
     const rc = cli(['--reseed', '--preset', 'rake5-open-2.5bb', '--dir', dirOf('reseed3')]);
     check('CLI: --reseed without --from is refused with exit 1', rc.status === 1 && /refused/.test(rc.stderr));
   }

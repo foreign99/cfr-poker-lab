@@ -307,6 +307,10 @@ the release assets and starts the Pages build).
   estimator (`damp-table.js` refuses, `dampGroupTables` throws). `damp-table.js --reseed --preset <p> --from <dir> --dir <target>
   [--round N] [--dry]` starts the balanced estimator from the newest default-estimator damped table of `<dir>`, corrected from the
   samples in `<dir>` (the plan file records the estimator for later rounds).
+  `--from` must be the folder of a single round (a terminal with samples of two ranges hashes is refused) and `--from` is given once.
+  The three six-player `rake5-open-*` presets set `estimator: balanced`, `iterations: 3000` and a preflop `maxSeconds` of 900 in `spot`
+  (not part of the spot key), so the plan, the shards and the damp step agree. Damped files store `iterations`; a round whose
+  iterations differ from its parent's is saved but prints "not comparable" instead of a verdict and is never "converged".
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release

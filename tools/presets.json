@@ -58,15 +58,18 @@
     },
     "rake5-open-2bb": {
       "title": "6-max cash 100bb, open 2bb (SB 2.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
-      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3 }, "group": "SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BB vs SB,SRP BTN vs SB,3BP BTN vs BB,3BP BB vs SB"
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900 }, "group": "SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BB vs SB,SRP BTN vs SB,3BP BTN vs BB,3BP BB vs SB"
     },
     "rake5-open-2.5bb": {
       "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb: the 8 groups with most reach",
-      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3 }, "group": "SRP BTN vs BB,SRP BB vs SB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BTN vs SB,3BP BB vs SB,3BP BTN vs BB"
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900 }, "group": "SRP BTN vs BB,SRP BB vs SB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BTN vs SB,3BP BB vs SB,3BP BTN vs BB"
     },
     "rake5-open-3bb": {
       "title": "6-max cash 100bb, open 3bb (SB 3.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
-      "spot": { "stack": 100, "open": 3, "sbOpen": 3.5, "rakePct": 5, "rakeCapBb": 3 }, "group": "SRP BB vs SB,SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,3BP BTN vs SB,3BP BB vs SB,3BP BTN vs BB"
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 3, "sbOpen": 3.5, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900 }, "group": "SRP BB vs SB,SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,3BP BTN vs SB,3BP BB vs SB,3BP BTN vs BB"
     },
     "smoke": {
       "title": "Smoke test: 6-max cash 100bb, the 4-bet pot group with most reach, short preflop solve",
