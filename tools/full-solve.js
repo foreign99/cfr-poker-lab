@@ -9,7 +9,7 @@ function assertFullSolve(sol, params, label = 'preflop solve') {
   if (done < want.iterations) {
     throw new Error(`${label} stopped early: ${want.iterations} iterations requested, ${done} done`
       + ` (maxSeconds ${want.maxSeconds}${sol.stats.cached ? ', result came from the engine cache' : ''}).`
-      + ' Raise maxSeconds in the spot (max 1800)' + (sol.stats.cached ? ' and delete the cached solve file' : '') + '.');
+      + ' Raise maxSeconds in the spot (max 5400)' + (sol.stats.cached ? ' and delete the cached solve file' : '') + '.');
   }
   return sol;
 }

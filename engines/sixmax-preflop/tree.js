@@ -50,7 +50,7 @@ function normalizeParams(raw = {}) {
     rOop: num(raw.rOop, 0.5, 1.5, 0.88),
     realization: raw.realization === 'flat' ? 'flat' : 'calibrated',
     iterations: Math.round(num(raw.iterations, 10, 20000, 1000)),
-    maxSeconds: num(raw.maxSeconds, 5, 1800, 240),
+    maxSeconds: num(raw.maxSeconds, 5, 5400, 240),
   };
   // 0 = auto: cash-like sizes without ante, MTT-like sizes with a BB ante.
   if (!P.open) P.open = mtt ? 2.1 : 2.5;

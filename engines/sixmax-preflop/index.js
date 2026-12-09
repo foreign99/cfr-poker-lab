@@ -32,7 +32,7 @@ const params = [
   { name: 'rOop', type: 'number', default: 0.88, min: 0.5, max: 1.5, step: 0.01, label: 'Equity realization OOP' },
   { name: 'realization', type: 'select', options: ['calibrated', 'flat'], default: 'calibrated', label: 'Realization (calibrated = per hand, measured by postflop solves, per group; flat R where a group has no samples)' },
   { name: 'iterations', type: 'number', default: 1000, min: 10, max: 20000, step: 50, label: 'Iterations' },
-  { name: 'maxSeconds', type: 'number', default: 240, min: 5, max: 1800, step: 5, label: 'Max solve time (s)' },
+  { name: 'maxSeconds', type: 'number', default: 240, min: 5, max: 5400, step: 5, label: 'Max solve time (s)' },
 ];
 
 // At most one 6-max solve at a time (it uses up to 4 threads).

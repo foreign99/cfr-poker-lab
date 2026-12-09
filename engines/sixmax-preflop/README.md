@@ -5,7 +5,7 @@
 The spot parameter `seats` is 6 (default) or 9; anything else is rejected. Nine seats are UTG, UTG+1, UTG+2, LJ, HJ, CO,
 BTN, SB, BB. A nine-seat solve takes about 1 s per iteration and about 8 GB of memory, so `seats` is not in the web
 form (the `params` list) and is meant for the tools and presets (`rake5-open-2.5bb-9max`). Give such a spot a high
-`maxSeconds` (the preset uses 1800), or the solve stops early; the tools fail when that happens.
+`maxSeconds` (the nine-seat preset uses 5400), or the solve stops early; the tools fail when that happens.
 
 Files: `tree.js` (params + game tree), `core.js` (CFR+ walk, terminal values), `worker.js`
 (threads), `index.js` (engine interface, cache, `getNode`), `test.js`.
