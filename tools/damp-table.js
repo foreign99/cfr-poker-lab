@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
+const { assertFullSolve } = require('./full-solve');
 
 const STEP_LIMIT = 1.0, MEASURED_LIMIT = 2.0, MAX_EXPL = 5; // MAX_EXPL: the library's default for samples that count
 const two = (n) => String(n).padStart(2, '0');
@@ -44,7 +45,8 @@ function spotParams(spot, iterations) {
 async function rfiFrom(sp, table, tag) {
   const counts = table.counts || Object.fromEntries(Object.entries(table.groups).map(([g, x]) => [g, x.n]));
   const t = { ...table, counts, info: table.info || tag, version: table.version || `${tag}-${require('crypto').createHash('sha1').update(JSON.stringify(table.groups)).digest('hex').slice(0, 12)}` };
-  const sol = await six.solve({ ...sp.spot, iterations: sp.iterations, realization: 'calibrated' }, () => {}, { table: t, noCache: true });
+  const solveSpot = { ...sp.spot, iterations: sp.iterations, realization: 'calibrated' };
+  const sol = assertFullSolve(await six.solve(solveSpot, () => {}, { table: t, noCache: true }), solveSpot, `damp preflop solve (${tag})`);
   return six.rfi(sol);
 }
 
