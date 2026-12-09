@@ -1,73 +1,213 @@
 'use strict';
-// Tests for tools/damp-table.js (runDamp, refusals, seed). Run: node tools/damp-table.test.js
-// Synthetic samples in a temp dir; the preflop solves are tiny (20 iterations), the table groups are not in the tree.
+// Tests for tools/damp-table.js (runDamp, refusals, seed, CLI). Run: node tools/damp-table.test.js
+// Synthetic samples in a temp dir; the preflop solves are tiny (20 iterations). The groups are in the six-player tree
+// ('SRP BTN vs BB', 'SRP CO vs BB'), so the RFI rows of the solves differ and can be asserted on.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'damp-tool-'));
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
-const { runDamp, runSeed } = require('./damp-table');
+const { className } = require('../lib/equity');
+const { runDamp, runSeed, convergenceLine } = require('./damp-table');
 
 let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
 const rejects = async (f, re) => { try { await f(); return false; } catch (e) { return !!e.refusal && re.test(e.message); } };
+const close = (a, b) => Math.abs(a - b) < 1e-3;
+const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
+const sameRfi = (a, b) => SEATS.every((s) => a[s] === b[s]);
 
 const SPOT = { stack: 100 }, ITER = 20;
 const KEY = six.spotKey(six.normalizeParams(SPOT));
-const RANGES = { BTN: { AA: 1, KK: 1 }, BB: { AA: 1, KK: 1 } };
-const BOARDS = ['2c7d9h', '3c8dTh'];
-const TERMS = { t1: { flop: { ranges: RANGES } } };
-function put(dir, evAA, board, ranges = RANGES, createdAt = '2026-12-01T00:00:00Z') {
-  RZ.saveSample(KEY, { terminalKey: 't1', board, pot: 10, rangesHash: RZ.rangesHash(ranges), ranges, createdAt,
-    solver: { iterations: 100, exploitabilityPctPot: 0.5 }, ev: { BTN: { AhAd: evAA }, BB: {} }, eq: { BTN: { AhAd: 0.8 }, BB: {} }, group: 'G1', oop: 'BB', ip: 'BTN' }, { dir });
+const CACHE = path.join(__dirname, '..', 'cache');
+const cacheList = () => { try { return fs.readdirSync(CACHE).sort(); } catch (e) { return []; } };
+// Other jobs may write to the same cache folder while this runs: a new file counts only if it holds a solve of this test (20 iterations).
+const newTestFiles = (before) => cacheList().filter((f) => !before.includes(f)).filter((f) => { try { return JSON.parse(fs.readFileSync(path.join(CACHE, f), 'utf8')).params.iterations === ITER; } catch (e) { return false; } });
+const solveCalls = [];
+const realSolve = six.solve;
+six.solve = (raw, onProgress, opts) => { solveCalls.push({ opts: opts || {}, mine: !!(opts && opts.fromTest) }); return realSolve(raw, onProgress, opts); };
+const BOARDS = ['2c7d9h', '3c8dTh', '4d9cJs', '5h6s2d', 'Kc3d8h', 'QdTs4c'];
+// t1: group 'SRP BTN vs BB' (IP BTN); t2: group 'SRP CO vs BB' (IP CO).
+const TERM = { t1: { group: 'SRP BTN vs BB', ip: 'BTN' }, t2: { group: 'SRP CO vs BB', ip: 'CO' } };
+const rangesOf = (t, aa = 1) => ({ [TERM[t].ip]: { AA: aa, KK: 1 }, BB: { AA: aa, KK: 1 } });
+const termsOf = (names, aa = 1) => Object.fromEntries(names.map((t) => [t, { flop: { ranges: rangesOf(t, aa) } }]));
+// R(AA) = ev / (pot x eq) = ev / 8 for the IP seat.
+function put(dir, t, board, evAA, aa = 1, createdAt = '2026-12-01T00:00:00Z') {
+  const { group, ip } = TERM[t], ranges = rangesOf(t, aa);
+  RZ.saveSample(KEY, { terminalKey: t, board, pot: 10, rangesHash: RZ.rangesHash(ranges), ranges, createdAt,
+    solver: { iterations: 100, exploitabilityPctPot: 0.5 }, ev: { [ip]: { AhAd: evAA }, BB: {} }, eq: { [ip]: { AhAd: 0.8 }, BB: {} }, group, oop: 'BB', ip }, { dir });
 }
-const R = (d, round) => RZ.loadDampedTable(KEY, { dir: d });
+const fill = (dir, names, evAA, aa, createdAt) => { for (const t of names) for (const b of BOARDS) put(dir, t, b, evAA, aa, createdAt); };
+const load = (d) => RZ.loadDampedTable(KEY, { dir: d });
 const dirOf = (n) => path.join(TMP, n);
-const run = (dir, parent, extra = {}) => runDamp({ spot: SPOT, spotKey: KEY, terminals: TERMS, flops: BOARDS, parent, dir, iterations: ITER, ...extra });
+const run = (dir, parent, extra = {}) => runDamp({ spot: SPOT, spotKey: KEY, terminals: termsOf(['t1', 't2']), flops: BOARDS, parent, dir, iterations: ITER, ...extra });
+const damped = (d) => path.join(RZ.spotDir(KEY, { dir: d }), 'damped');
+const dampedFiles = (d) => { try { return fs.readdirSync(damped(d)).sort(); } catch (e) { return []; } };
+// The same solve the tool does, made here: explicit table, no cache.
+async function solveRfi(table) {
+  const counts = Object.fromEntries(Object.entries(table.groups).map(([g, x]) => [g, x.n]));
+  return six.rfi(await six.solve({ ...SPOT, iterations: ITER, realization: 'calibrated' }, () => {}, { table: { ...table, counts, version: 'test-' + RZ.rangesHash(table.groups), info: 'test' }, noCache: true, fromTest: true }));
+}
+const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'damp-table.js'), ...args], { encoding: 'utf8', cwd });
 
 (async () => {
-  console.log = ((l) => (...a) => { if (!/^damp |^###/.test(String(a[0]))) l(...a); })(console.log); // hide the convergence lines
+  const cacheBefore = cacheList();
+  const logs = [];
+  console.log = ((l) => (...a) => { if (/^damp |^###/.test(String(a[0]))) logs.push(String(a[0])); else l(...a); })(console.log); // hide the convergence lines, keep them for the verdict checks
+
+  // ---- refusals ----
   const d = dirOf('a');
-  // coverage: 1 of 2 samples is below 0.9
-  put(d, 6, BOARDS[0]);
-  check('refuses below the minimum coverage, writes nothing', await rejects(() => run(d, { version: null, round: 0 }), /coverage 0\.5/) && !R(d));
-  put(d, 6, BOARDS[1]);
+  for (const b of BOARDS.slice(0, 3)) put(d, 't1', b, 20);
+  check('refuses below the minimum coverage, writes nothing', await rejects(() => run(d, { version: null, round: 0 }), /coverage 0\.25/) && !load(d) && !dampedFiles(d).length);
+  fill(d, ['t1', 't2'], 20);
   check('refuses a plan without a table field', await rejects(() => run(d, undefined), /no "table" field/));
   check('refuses a damped table the plan did not use', await (async () => { RZ.saveDampedTable(KEY, { round: 1, groups: {} }, { dir: dirOf('x') }); return rejects(() => run(dirOf('x'), { version: null, round: 0 }), /plan used none/); })());
+  check('refuses a plan of another spot', await rejects(() => run(d, { version: null, round: 0 }, { spotKey: '6max-000000000000' }), /plan is for spot/));
 
-  // first damped round: D = T
+  // ---- round 1: D = T, flat-free RFI rows ----
   const samplesBefore = RZ.samplesVersion(KEY, { dir: d });
   const r1 = await run(d, { version: null, round: 0 });
-  const t1 = R(d);
-  const meas1 = RZ.buildGroupTable(KEY, { dir: d, rIp: 1, rOop: 0.88, currentRanges: { t1: RANGES }, onlyCurrent: true }) || { groups: { G1: { BTN: [NaN] } } };
-  check('first damped round saves r01 with alpha 1 and D = measured', r1.round === 1 && t1.damped.round === 1 && t1.damped.alpha === 1 && close(t1.groups.G1.BTN[0], meas1.groups.G1.BTN[0]), `R(AA) ${t1.groups.G1.BTN[0]}`);
-  check('stores coverage, parent and both RFI rows', t1.damped.coverage === 1 && t1.damped.parent === null && t1.damped.rfi.measured.UTG >= 0 && t1.damped.rfi.damped.BTN >= 0);
+  const t1 = load(d);
+  const T1 = RZ.buildGroupTable(KEY, { dir: d, rIp: 1, rOop: 0.88, currentRanges: termsOf(['t1', 't2']) && { t1: rangesOf('t1'), t2: rangesOf('t2') }, onlyCurrent: true });
+  check('first damped round saves r01 with alpha 1 and D = measured', r1.round === 1 && t1.damped.round === 1 && t1.damped.alpha === 1 && close(t1.groups['SRP BTN vs BB'].BTN[0], T1.groups['SRP BTN vs BB'].BTN[0]), `R(AA) ${t1.groups['SRP BTN vs BB'].BTN[0]}`);
+  check('stores coverage, parent and both RFI rows', t1.damped.coverage === 1 && t1.damped.parent === null && SEATS.every((s) => t1.damped.rfi.measured[s] > 0 && t1.damped.rfi.damped[s] > 0));
+  const flatRfi = six.rfi(await six.solve({ ...SPOT, iterations: ITER, realization: 'flat' }, () => {}, { noCache: true, fromTest: true }));
+  check('round 1 RFI rows are not the flat solve (the groups are in the tree)', !sameRfi(r1.rfi.measured, flatRfi) && !sameRfi(r1.rfi.damped, flatRfi), `measured ${JSON.stringify(r1.rfi.measured)} flat ${JSON.stringify(flatRfi)}`);
+  check('round 1: measured = damped (D = T, no previous table)', sameRfi(r1.rfi.measured, r1.rfi.damped));
+  check('round 1 verdict: no convergence test', /first damped round: D = measured, no convergence test/.test(logs[logs.length - 1] || '') && r1.converged === false, logs[logs.length - 1]);
   check('the damped file does not change the samples version', RZ.samplesVersion(KEY, { dir: d }) === samplesBefore);
 
-  // second round: new ranges, new samples, parent = r01
-  const R2 = { BTN: { AA: 1 }, BB: { AA: 1 } };
-  const terms2 = { t1: { flop: { ranges: R2 } } };
-  for (const b of BOARDS) put(d, 8, b, R2, '2026-12-02T00:00:00Z'); // the newer sample replaces the old one
-  check('refuses a table of another parent', await rejects(() => run(d, { version: 'damped-r01-other', round: 1 }, { terminals: terms2 }), /plan used damped-r01-other/));
-  const meas2 = RZ.buildGroupTable(KEY, { dir: d, rIp: 1, rOop: 0.88, currentRanges: { t1: R2 }, onlyCurrent: true });
-  const r2 = await run(d, { version: t1.version, round: 1 }, { terminals: terms2 });
-  const t2 = R(d);
-  const want2 = t1.groups.G1.BTN[0] + 0.5 * (meas2.groups.G1.BTN[0] - t1.groups.G1.BTN[0]);
-  check('second round blends: D1 + 0.5 x (T2 - D1)', r2.round === 2 && close(t2.groups.G1.BTN[0], want2) && !close(want2, meas2.groups.G1.BTN[0]), `R(AA) ${t2.groups.G1.BTN[0]}`);
-  check('second round has a parent and convergence flags', t2.damped.parent === t1.version && typeof r2.converged === 'boolean' && t2.damped.alpha === 0.5);
-  check('never overwrites an existing round', await rejects(() => run(d, { version: t1.version, round: 1 }, { terminals: terms2 }), /plan used|exists/));
+  // ---- round 2: only t1 re-solved, with new ranges and other values; parent = r01 ----
+  const R2 = termsOf(['t1'], 0.5); // AA at 0.5 in t1: another ranges hash
+  fill(d, ['t1'], 4, 0.5, '2026-12-02T00:00:00Z');
+  check('refuses a table of another parent', await rejects(() => run(d, { version: 'damped-r01-other', round: 1 }, { terminals: R2 }), /plan used damped-r01-other/));
+  const T2 = RZ.buildGroupTable(KEY, { dir: d, rIp: 1, rOop: 0.88, currentRanges: { t1: R2.t1.flop.ranges }, onlyCurrent: true });
+  const prev = load(d);
+  const r2 = await run(d, { version: prev.version, round: 1 }, { terminals: R2 });
+  const t2 = load(d);
+  const gB = 'SRP BTN vs BB', gC = 'SRP CO vs BB';
+  const want2 = t1.groups[gB].BTN[0] + 0.5 * (T2.groups[gB].BTN[0] - t1.groups[gB].BTN[0]);
+  check('second round blends: D1 + 0.5 x (T2 - D1)', r2.round === 2 && close(t2.groups[gB].BTN[0], want2) && !close(want2, T2.groups[gB].BTN[0]), `R(AA) ${t2.groups[gB].BTN[0]}`);
+  check('second round keeps the group it did not solve', JSON.stringify(t2.groups[gC]) === JSON.stringify(t1.groups[gC]) && !T2.groups[gC]);
+  check('second round has a parent and convergence flags', t2.damped.parent === prev.version && typeof r2.converged === 'boolean' && t2.damped.alpha === 0.5);
+  check('round 2: measured and damped RFI rows differ', !sameRfi(r2.rfi.measured, r2.rfi.damped), `measured ${JSON.stringify(r2.rfi.measured)} damped ${JSON.stringify(r2.rfi.damped)}`);
+  const verdict = logs[logs.length - 1] || '';
+  const step = Math.max(...SEATS.map((s) => Math.abs(r2.rfi.damped[s] - prev.damped.rfi.damped[s]))), gap = Math.max(...SEATS.map((s) => Math.abs(r2.rfi.measured[s] - prev.damped.rfi.damped[s])));
+  const expectVerdict = step < 1 && gap < 2 ? 'converged' : 'continue';
+  check('verdict line carries both RFI rows, step, gap and the verdict', verdict.includes(`max step ${step.toFixed(2)}`) && verdict.includes(`max measured gap ${gap.toFixed(2)}`) && verdict.endsWith(expectVerdict)
+    && verdict.includes('BTN ' + r2.rfi.measured.BTN.toFixed(1)) && r2.converged === (expectVerdict === 'converged'), verdict);
+  const synthetic = (m, dm, pv) => convergenceLine(KEY, 2, 0.5, 1, { measured: m, damped: dm }, pv);
+  const row = (v) => Object.fromEntries(SEATS.map((s) => [s, v]));
+  check('verdict text: converged under 1.0 / 2.0, otherwise continue', synthetic(row(21.5), row(20.5), row(20)).endsWith('converged') && synthetic(row(21.5), row(20.5), row(20)).includes('max measured gap 1.50')
+    && synthetic(row(23), row(20.5), row(20)).endsWith('continue') && synthetic(row(21), row(21.5), row(20)).endsWith('continue'));
 
-  // seed
+  // S3: measured is solved from T_k over the previous damped table, not from T_k alone
+  const over = RZ.dampGroupTables(prev, T2, 1);
+  const wantMeasured = await solveRfi(over), tAlone = await solveRfi(T2);
+  check('S3: rfi.measured = solve of T_k laid over the previous damped table', sameRfi(r2.rfi.measured, wantMeasured), `${JSON.stringify(r2.rfi.measured)} vs ${JSON.stringify(wantMeasured)}`);
+  check('S3: and it is not the solve of T_k alone (the group t2 did not solve keeps its damped values)', !sameRfi(r2.rfi.measured, tAlone), JSON.stringify(tAlone));
+  check('S3: round 1 still solves T_k alone', sameRfi(r1.rfi.measured, await solveRfi(T1)));
+
+  // ---- never overwrites ----
+  check('never overwrites: a stale plan is refused by the parent check', await rejects(() => run(d, { version: prev.version, round: 1 }, { terminals: R2 }), /plan used/));
+  {
+    // The exists check is only reachable when the loader misses a file that is there: stub it.
+    const real = RZ.loadDampedTable, before = dampedFiles(d);
+    RZ.loadDampedTable = () => null;
+    const ok = await rejects(() => run(d, { version: null, round: 0 }, { terminals: R2 }), /damped table r01 exists/);
+    RZ.loadDampedTable = real;
+    check('never overwrites: the already-exists check refuses and leaves r01 and r02 as they were', ok && JSON.stringify(dampedFiles(d)) === JSON.stringify(before) && JSON.stringify(load(d).groups) === JSON.stringify(t2.groups));
+  }
+  check('saveDampedTable itself refuses an existing round', (() => { try { RZ.saveDampedTable(KEY, { round: 1, groups: {} }, { dir: d }); return false; } catch (e) { return /already exists/.test(e.message); } })());
+
+  // ---- N1: a broken newest damped file is an error, not a silent fallback ----
+  {
+    const dn = dirOf('n1'); fill(dn, ['t1', 't2'], 20);
+    const f = path.join(damped(dn), 'r01.json'); fs.mkdirSync(damped(dn), { recursive: true }); fs.writeFileSync(f, '{broken');
+    let err = null; try { await run(dn, { version: null, round: 0 }); } catch (e) { err = e; }
+    check('corrupt newest damped file: runDamp fails naming the file, writes nothing', !!err && err.message.includes(f) && JSON.stringify(dampedFiles(dn)) === JSON.stringify(['r01.json']) && fs.readFileSync(f, 'utf8') === '{broken');
+  }
+
+  // ---- only samples of the round's ranges build T ----
+  {
+    const dj = dirOf('old2'); fill(dj, ['t1', 't2'], 20, 1, '2026-12-01T00:00:00Z');
+    for (const b of BOARDS.slice(0, 5)) put(dj, 't1', b, 4, 0.5, '2026-12-02T00:00:00Z');   // t1: 5 of 6 flops re-solved with the new ranges, 1 flop left at the old ranges
+    const cur = termsOf(['t1', 't2'], 0.5);
+    for (const b of BOARDS) put(dj, 't2', b, 4, 0.5, '2026-12-02T00:00:00Z');
+    const rj = await run(dj, { version: null, round: 0 }, { terminals: cur, minCoverage: 0.9 });
+    const tj = load(dj);
+    const only = RZ.buildGroupTable(KEY, { dir: dj, rIp: 1, rOop: 0.88, currentRanges: Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, v.flop.ranges])), onlyCurrent: true });
+    const all = RZ.buildGroupTable(KEY, { dir: dj, rIp: 1, rOop: 0.88, currentRanges: Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, v.flop.ranges])) });
+    check('runDamp builds T from the samples of the current ranges only', tj.groups[gB].n === 5 && tj.groups[gB].n === only.groups[gB].n && all.groups[gB].n === 6 && close(tj.groups[gB].BTN[0], only.groups[gB].BTN[0]) && rj.coverage === +(11 / 12).toFixed(4), `n ${tj.groups[gB].n}, coverage ${rj.coverage}`);
+    check('older-round samples do not count towards coverage', rj.coverage < 1);
+    // a folder with only old-ranges samples has no T at all
+    const dk = dirOf('old3'); fill(dk, ['t1', 't2'], 20, 1);
+    check('only samples of an older round: refused, nothing written', await rejects(() => run(dk, { version: null, round: 0 }, { terminals: termsOf(['t1', 't2'], 0.5), minCoverage: 0 }), /no samples with the round/) && !dampedFiles(dk).length);
+  }
+
+  // ---- S2: the tool's solves never touch the engine's solve cache ----
+  const toolCalls = solveCalls.filter((c) => !c.mine);
+  check('S2: every solve of the tool passes noCache', toolCalls.length >= 6 && toolCalls.every((c) => c.opts.noCache === true), `${toolCalls.length} solves`);
+  check('S2: the solves of the tool leave no new file in the engine cache folder', newTestFiles(cacheBefore).length === 0, newTestFiles(cacheBefore).join());
+
+  // ---- seed ----
   const A = dirOf('sa'), B = dirOf('sb'), T = dirOf('target');
-  put(A, 6, BOARDS[0]); put(B, 8, BOARDS[0]);
+  put(A, 't1', BOARDS[0], 12); put(B, 't1', BOARDS[0], 16);
   const s = await runSeed({ spot: SPOT, from: [A, B], round: 3, dir: T, iterations: ITER });
-  const ts = RZ.loadDampedTable(KEY, { dir: T });
+  const ts = load(T);
   const tA = RZ.buildGroupTable(KEY, { dir: A, rIp: 1, rOop: 0.88 }), tB = RZ.buildGroupTable(KEY, { dir: B, rIp: 1, rOop: 0.88 });
-  check('seed is the mean of the two folders', s.round === 3 && ts.damped.round === 3 && close(ts.groups.G1.BTN[0], (tA.groups.G1.BTN[0] + tB.groups.G1.BTN[0]) / 2), `R(AA) ${ts.groups.G1.BTN[0]}`);
+  check('seed is the mean of the two folders', s.round === 3 && ts.damped.round === 3 && close(ts.groups[gB].BTN[0], (tA.groups[gB].BTN[0] + tB.groups[gB].BTN[0]) / 2), `R(AA) ${ts.groups[gB].BTN[0]}`);
+  check('seed: measured = last folder alone, damped differs', sameRfi(s.rfi.measured, await solveRfi(tB)) && !sameRfi(s.rfi.measured, s.rfi.damped));
   check('seed refuses an existing round', await rejects(() => runSeed({ spot: SPOT, from: [A, B], round: 3, dir: T, iterations: ITER }), /never overwritten/));
+  {
+    // S4 in a seed: AA measured only in the newer folder takes its value (no blend with a fallback); KK only in the older folder stays
+    const A2 = dirOf('sa2'), B2 = dirOf('sb2'), T2d = dirOf('target2');
+    const kkSample = (board) => { const ranges = rangesOf('t1'); return { terminalKey: 't1', board, pot: 10, rangesHash: RZ.rangesHash(ranges), ranges, createdAt: '2026-12-01T00:00:00Z', solver: { iterations: 100, exploitabilityPctPot: 0.5 },
+      ev: { BTN: { KhKd: 10 }, BB: {} }, eq: { BTN: { KhKd: 0.8 }, BB: {} }, group: gB, oop: 'BB', ip: 'BTN' }; };
+    RZ.saveSample(KEY, kkSample(BOARDS[0]), { dir: A2 });
+    put(B2, 't1', BOARDS[1], 16);
+    await runSeed({ spot: SPOT, from: [A2, B2], round: 1, dir: T2d, iterations: ITER });
+    const tt = load(T2d).groups[gB];
+    const a2 = RZ.buildGroupTable(KEY, { dir: A2, rIp: 1, rOop: 0.88 }).groups[gB], b2 = RZ.buildGroupTable(KEY, { dir: B2, rIp: 1, rOop: 0.88 }).groups[gB];
+    const cl = (n) => { for (let i = 0; i < 169; i++) if (className(i) === n) return i; };
+    const iAA = cl('AA'), iKK = cl('KK');
+    check('seed: a class only the newer folder measured takes its value, no blend', a2.BTNmeas[iAA] === 0 && b2.BTNmeas[iAA] === 1 && tt.BTN[iAA] === b2.BTN[iAA] && tt.BTN[iAA] !== +((a2.BTN[iAA] + b2.BTN[iAA]) / 2).toFixed(4));
+    check('seed: a class only the older folder measured keeps its value; flags are the union', tt.BTN[iKK] === a2.BTN[iKK] && tt.BTNmeas[iAA] === 1 && tt.BTNmeas[iKK] === 1);
+  }
+
+  // ---- CLI: exit code 1 on each refusal, nothing written ----
+  {
+    const dc = dirOf('cli'); fill(dc, ['t1', 't2'], 20);
+    const planOk = { spot: SPOT, spotKey: KEY, terminals: termsOf(['t1', 't2']), flops: BOARDS, iterations: ITER, table: { version: null, round: 0 } };
+    const writePlan = (n, p) => { const f = path.join(TMP, n + '.json'); fs.writeFileSync(f, JSON.stringify(p)); return f; };
+    const snapshot = () => JSON.stringify([dampedFiles(dc), RZ.samplesVersion(KEY, { dir: dc })]);
+    const before = snapshot();
+    const cases = {
+      'no --dir': ['--plan', writePlan('p0', planOk)],
+      'no plan and no --seed': ['--dir', dc],
+      'plan without a table field': ['--plan', writePlan('p1', { ...planOk, table: undefined }), '--dir', dc],
+      'plan of another spot': ['--plan', writePlan('p2', { ...planOk, spotKey: '6max-000000000000' }), '--dir', dc],
+      'parent that is not in the data': ['--plan', writePlan('p3', { ...planOk, table: { version: 'damped-r01-x', round: 1 } }), '--dir', dc],
+      'coverage below the minimum': ['--plan', writePlan('p4', { ...planOk, flops: [...BOARDS, '6c7c8c', '9d9h2s'] }), '--dir', dc, '--minCoverage', '0.99'],
+      'no samples of the round': ['--plan', writePlan('p5', { ...planOk, terminals: termsOf(['t1', 't2'], 0.5) }), '--dir', dc, '--minCoverage', '0'],
+      'seed without --from': ['--seed', '--preset', 'rake5-open-2.5bb', '--round', '1', '--dir', dc],
+      'seed with an unknown preset': ['--seed', '--preset', 'nope', '--from', dc, '--round', '1', '--dir', dc],
+    };
+    for (const [name, args] of Object.entries(cases)) {
+      const r = cli(args);
+      check(`CLI refusal (${name}): exit 1, "refused", nothing written`, r.status === 1 && /damp-table: refused:/.test(r.stderr) && snapshot() === before, `exit ${r.status} ${(r.stderr || '').split('\n')[0].slice(0, 90)}`);
+    }
+    const dd = dirOf('cli2'); fill(dd, ['t1', 't2'], 20);
+    const seedExisting = ['--seed', '--preset', 'rake5-open-2.5bb', '--from', dd, '--round', '1', '--dir', dd];
+    const ex = path.join(RZ.spotDir(six.spotKey(six.normalizeParams(JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration']['rake5-open-2.5bb'].spot || {})), { dir: dd }), 'damped', 'r01.json');
+    fs.mkdirSync(path.dirname(ex), { recursive: true }); fs.writeFileSync(ex, 'keep');
+    const r = cli(seedExisting);
+    check('CLI refusal (seed target exists): exit 1 and the file is untouched', r.status === 1 && /refused/.test(r.stderr) && fs.readFileSync(ex, 'utf8') === 'keep', `exit ${r.status}`);
+  }
+  check('S2: still no new file in the engine cache folder after everything', newTestFiles(cacheBefore).length === 0);
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
-function close(a, b) { return Math.abs(a - b) < 1e-3; }

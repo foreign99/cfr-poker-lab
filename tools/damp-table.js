@@ -18,7 +18,8 @@
 // (alpha 1 is stored in the file). Seeds are the way to start with a blend of two rounds.
 // Prints one convergence line and appends it to the GitHub job summary (GITHUB_STEP_SUMMARY).
 // Stopping rule: converged when every seat moved under 1.0 point from the previous damped solve and the measured
-// solve is within 2.0 points of it.
+// solve is within 2.0 points of it. The measured solve uses T_k laid over the previous damped table (alpha 1), so only
+// what this round measured differs; with no previous table (first round, seed) it uses T_k (last folder) alone.
 const fs = require('fs');
 const path = require('path');
 const RZ = require('../lib/realization');
@@ -37,11 +38,13 @@ function spotParams(spot, iterations) {
   return { P, spot, iterations, rz: { rIp: P.rIp, rOop: P.rOop } };
 }
 
-// RFI of a 1000-iteration (or as given) preflop solve that uses the given table.
+// RFI of a 1000-iteration (or as given) preflop solve that uses the given table. Never reads or writes the engine's
+// solve cache: T_k has the same version as the plain folder table built from the same files, so a shared key could
+// return the solve of another table.
 async function rfiFrom(sp, table, tag) {
   const counts = table.counts || Object.fromEntries(Object.entries(table.groups).map(([g, x]) => [g, x.n]));
   const t = { ...table, counts, info: table.info || tag, version: table.version || `${tag}-${require('crypto').createHash('sha1').update(JSON.stringify(table.groups)).digest('hex').slice(0, 12)}` };
-  const sol = await six.solve({ ...sp.spot, iterations: sp.iterations, realization: 'calibrated' }, () => {}, { table: t });
+  const sol = await six.solve({ ...sp.spot, iterations: sp.iterations, realization: 'calibrated' }, () => {}, { table: t, noCache: true });
   return six.rfi(sol);
 }
 
@@ -100,7 +103,10 @@ async function runDamp(o) {
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
   const used = prev ? alpha : 1; // first damped round: nothing to blend with
   const D = prev ? RZ.dampGroupTables(prev, T, alpha) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)) };
-  const rfi = { measured: await rfiFrom(sp, T, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
+  // Measured = T_k laid over the previous damped table, so groups and classes this round did not solve keep their
+  // damped values instead of falling back to flat (that would bias the measured gap). First round: T_k alone.
+  const overD = prev ? RZ.dampGroupTables(prev, T, 1) : T;
+  const rfi = { measured: await rfiFrom(sp, overD, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
   const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups }, { dir });
   const prevRfi = prev && prev.damped.rfi && prev.damped.rfi.damped;
   const line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test');

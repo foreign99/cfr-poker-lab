@@ -290,11 +290,11 @@ the release assets and starts the Pages build).
   damped table) and `iterations` of its preflop solve.
   File: `realization-samples/<spotKey>/damped/rNN.json` (NN = round, two digits; never overwritten):
   `{ group: 'damped table', createdAt, round, alpha, parent /* table version the round's plan used */, coverage /* matching
-  samples / planned terminals x flops */, rfi: { measured /* solve from T_k */, damped /* solve from D_k */ }, groups }`,
+  samples / planned terminals x flops */, rfi: { measured /* solve from T_k laid over the previous damped table (alpha 1); T_k alone when there is none (first round, seed: the last folder) */, damped /* solve from D_k */ }, groups }`,
   `groups` as the group tables of `lib/realization.js` plus `<seat>meas` flags. It has no `terminalKey`, so sample
   readers skip it (`merge-data` lists it as group "damped table"), and the engine uses the newest one in place of the table
   built from samples (`stats.realization` names it). A round is converged when every seat's `rfi.damped` moved under 1.0
-  point from the previous damped table and `rfi.measured` is within 2.0 points of it; `damp-table.js` prints that verdict.
+  point from the previous damped table and `rfi.measured` is within 2.0 points of it; `damp-table.js` prints that verdict. The damp tool's preflop solves never use the engine's solve cache. A class measured for the first time in a round (flag 0 in the previous table) takes the round's value without blending.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
