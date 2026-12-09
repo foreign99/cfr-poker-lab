@@ -49,6 +49,10 @@ for (const [name, p] of Object.entries(reportPresets)) {
 }
 for (const [name, p] of Object.entries(calPresets)) {
   check(`sixmax-calibration ${name}: fields`, typeof p.title === 'string' && p.spot && typeof p.spot === 'object' && (p.group || p.groups));
+  // The spot must pass the engine's own check (a bad seats value or an out-of-range number would throw or be clamped).
+  let spotErr = null;
+  try { T6.normalizeParams(p.spot); } catch (e) { spotErr = e.message; }
+  check(`sixmax-calibration ${name}: spot passes normalizeParams`, !spotErr, spotErr || `seats ${T6.normalizeParams(p.spot).seats}`);
 }
 
 // ---- 6-max terminals in the game tree (no solve) ----
