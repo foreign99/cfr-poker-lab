@@ -3,6 +3,11 @@
 // Six seats stay as they were (tree size, spot keys, cache file names); nine seats build and solve.
 // The nine-seat solve is only 20 iterations on 2 threads (needs about 8 GB of memory): it checks the shape, not the values.
 const path = require('path');
+const os = require('os');
+const fs = require('fs');
+// A private samples folder (read when lib/realization loads), so the corrupt-table check below never touches real data.
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'seats-test-'));
+process.env.REALIZATION_SAMPLES_DIR = path.join(TMP, 'realization-samples');
 const eng = require('./index');
 const { buildTree, spotKey, seatNames, normalizeParams } = require('./tree');
 const presets = require('../../tools/presets.json')['sixmax-calibration'];
@@ -63,7 +68,6 @@ const SIX_KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6
   if (typeof sol.dispose === 'function') sol.dispose();
 
   // 5) Solve cache: nine seats never read or write it (the result is too large for one JSON string); six seats still do.
-  const fs = require('fs');
   const raw9 = { seats: 9, iterations: 11, realization: 'flat', rakePct: 5, rakeCapBb: 3 }, file9 = eng.cacheFile(raw9, null);
   if (fs.existsSync(file9)) fs.rmSync(file9);
   const sol9 = await eng.solve(raw9, () => {}, { threads: 2 });
@@ -76,6 +80,15 @@ const SIX_KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6
   const again = await eng.solve(raw6, () => {}, { threads: 2 });
   check('six-seat solve reads that cache file the second time', again.stats.cached === true);
   fs.rmSync(file6, { force: true });
+
+  // 6) A corrupt damped table fails a nine-seat calibrated solve too (no silent flat solve), before any solving starts.
+  const badDir = path.join(process.env.REALIZATION_SAMPLES_DIR, eng.spotKey({ seats: 9 }), 'damped');
+  fs.mkdirSync(badDir, { recursive: true });
+  fs.writeFileSync(path.join(badDir, 'r99.json'), '{ not json');
+  let badErr = null;
+  try { await eng.solve({ seats: 9, iterations: 10 }, () => {}, { noCache: true, threads: 2 }); } catch (e) { badErr = e; }
+  check('corrupt newest damped table makes a nine-seat calibrated solve throw', !!badErr && /damped table/.test(badErr.message), badErr && badErr.message.slice(0, 80));
+  fs.rmSync(TMP, { recursive: true, force: true });
 
   console.log(fails ? `\n${fails} FAILED` : `\nOK (0 failures) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   process.exit(fails ? 1 : 0);
