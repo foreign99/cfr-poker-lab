@@ -43,6 +43,7 @@ on:
           - mtt-ante1-co-vs-bb
           - rake5-open-2bb
           - rake5-open-2.5bb
+          - rake5-open-2.5bb-9max
           - rake5-open-3bb
           - smoke
         default: hu-100bb-srp

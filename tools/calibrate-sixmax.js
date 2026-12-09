@@ -62,7 +62,7 @@ const PRESET = (() => {
 // Flag value, else preset value, else default.
 const opt = (name, def) => arg(name, PRESET[name] !== undefined ? PRESET[name] : def);
 
-const SPOT_KEYS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop', 'rakePct', 'rakeCapBb'];
+const SPOT_KEYS = ['seats', 'stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop', 'rakePct', 'rakeCapBb'];
 const spot = { ...(PRESET.spot || {}) };
 for (const k of SPOT_KEYS) if (arg(k) !== undefined) spot[k] = arg(k);
 // --group on the command line replaces the preset's groups (and its --groups count).
@@ -168,7 +168,7 @@ async function runShard() {
   if (left) log(`${label}: budget reached, ${left} jobs left for a later run`);
   log(`${label}: ${rows.filter((r) => r.saved).length} samples saved in ${wallS.toFixed(0)} s`);
   summaryOut([
-    `### 6-max calibration ${plan.spotKey} ${label}`,
+    `### ${six.normalizeParams(plan.spot).seats}-max calibration ${plan.spotKey} ${label}`,
     '', `${rows.length} flops solved (${rows.filter((r) => r.saved).length} saved${left ? `, ${left} left by the time budget` : ''}) in ${wallS.toFixed(0)} s wall time (${(wallS / 60).toFixed(1)} min).`,
     '', '| group | board | solve s | iterations | exploitability % pot | saved |', '| --- | --- | ---: | ---: | ---: | --- |',
     ...rows.map((r) => `| ${r.group} | ${r.board} | ${(r.ms / 1000).toFixed(1)} | ${r.iterations} | ${(+r.expl).toFixed(3)} | ${r.saved ? 'yes' : 'no'} |`),

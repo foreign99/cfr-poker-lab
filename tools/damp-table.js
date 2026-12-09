@@ -25,11 +25,11 @@ const path = require('path');
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 
-const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
 const STEP_LIMIT = 1.0, MEASURED_LIMIT = 2.0, MAX_EXPL = 5; // MAX_EXPL: the library's default for samples that count
 const two = (n) => String(n).padStart(2, '0');
-const fmtRfi = (r) => SEATS.map((s) => `${s} ${(+r[s]).toFixed(1)}`).join(' ');
-const maxDiff = (a, b) => Math.max(...SEATS.map((s) => Math.abs(a[s] - b[s])));
+// The seats of an RFI row (UTG..SB, six or nine seats) are its keys, in preflop order (see six.rfi).
+const fmtRfi = (r) => Object.keys(r).map((s) => `${s} ${(+r[s]).toFixed(1)}`).join(' ');
+const maxDiff = (a, b) => Math.max(...Object.keys(a).map((s) => Math.abs(a[s] - b[s])));
 const refuse = (msg) => { const e = new Error(msg); e.refusal = true; return e; };
 
 // Spot, rIp, rOop and iterations that the solves use.
@@ -75,6 +75,7 @@ function convergenceLine(key, round, alpha, coverage, rfi, prevRfi, note) {
 
 function report(line, rows) {
   console.log(line);
+  const SEATS = Object.keys(rows[0][1]);
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['### Damped table', '', '| | ' + SEATS.join(' | ') + ' |', '| --- |' + SEATS.map(() => ' ---: |').join(''),
       ...rows.map(([n, r]) => `| ${n} | ${SEATS.map((s) => (+r[s]).toFixed(1)).join(' | ')} |`), '', line, ''].join('\n'));
