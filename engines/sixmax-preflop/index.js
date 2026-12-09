@@ -189,7 +189,8 @@ async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   const calib = calibList(tree, table);
   const file = cacheFile(P, calib.length ? table : null);
   const unpackMass = (d) => (d.mass ? fromBase64(d.mass, Float32Array) : null); // older cache files have no mass
-  if (!opts.noCache && files.exists(file)) {
+  const useCache = !opts.noCache && P.seats === 6; // a nine-seat result is too large for one JSON string: no solve cache
+  if (useCache && files.exists(file)) {
     try {
       const d = JSON.parse(await files.readTextAsync(file));
       onProgress(1, 'loaded from cache');
@@ -203,7 +204,7 @@ async function solve(raw = {}, onProgress = () => {}, opts = {}) {
   await prev;
   try {
     const res = await runWorker(P, opts.threads || 4, onProgress, calib);
-    if (!opts.noCache) {
+    if (useCache) {
       await files.writeTextAsync(file, JSON.stringify({ v: VERSION, params: P, stats: res.stats, offs: toBase64(res.offs), data: toBase64(res.data), mass: toBase64(res.mass) }));
     }
     onProgress(1, 'done');

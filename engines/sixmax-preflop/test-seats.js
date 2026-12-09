@@ -62,6 +62,21 @@ const SIX_KEYS = { 'rake5-open-2bb': '6max-599a8e5128d0', 'rake5-open-2.5bb': '6
   check('nine-seat solve: 277,759 nodes in the stats', sol.stats.nodes === 277759, String(sol.stats.nodes));
   if (typeof sol.dispose === 'function') sol.dispose();
 
+  // 5) Solve cache: nine seats never read or write it (the result is too large for one JSON string); six seats still do.
+  const fs = require('fs');
+  const raw9 = { seats: 9, iterations: 11, realization: 'flat', rakePct: 5, rakeCapBb: 3 }, file9 = eng.cacheFile(raw9, null);
+  if (fs.existsSync(file9)) fs.rmSync(file9);
+  const sol9 = await eng.solve(raw9, () => {}, { threads: 2 });
+  check('nine-seat solve without noCache returns normally and writes no cache file', !fs.existsSync(file9) && !sol9.stats.cached && Object.keys(eng.rfi(sol9)).length === 8, file9);
+  if (typeof sol9.dispose === 'function') sol9.dispose();
+  const raw6 = { iterations: 11, realization: 'flat' }, file6 = eng.cacheFile(raw6, null);
+  if (fs.existsSync(file6)) fs.rmSync(file6);
+  const sol6 = await eng.solve(raw6, () => {}, { threads: 2 });
+  check('six-seat solve still writes its cache file under the old name', fs.existsSync(file6) && /sixmax-preflop-[0-9a-f]+\.json$/.test(file6) && !file6.includes('seats'), path.basename(file6));
+  const again = await eng.solve(raw6, () => {}, { threads: 2 });
+  check('six-seat solve reads that cache file the second time', again.stats.cached === true);
+  fs.rmSync(file6, { force: true });
+
   console.log(fails ? `\n${fails} FAILED` : `\nOK (0 failures) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -107,7 +107,7 @@ starting pot 1.5 + ante). The main thread only receives progress and the packed 
 
 Spot keys: six seats `6max-<hash>` (unchanged by the `seats` parameter), nine seats `9max-<hash>`.
 
-Results are cached in `cache/sixmax-preflop-<hash>.json` (about 28 MB, loads in about 50 ms).
+Results are cached in `cache/sixmax-preflop-<hash>.json` (about 28 MB, loads in about 50 ms). Nine-seat solves are never cached (the result is too large to write as one file), so they are solved again every time.
 
 ## Solve time (Mac, 4 threads)
 
