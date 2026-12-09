@@ -55,6 +55,20 @@ for (const [name, p] of Object.entries(calPresets)) {
   check(`sixmax-calibration ${name}: spot passes normalizeParams`, !spotErr, spotErr || `seats ${T6.normalizeParams(p.spot).seats}`);
 }
 
+// ---- nine-seat calibration groups: early seats only, each one a group of the tree (no solve) ----
+const EARLY_9 = ['UTG', 'UTG+1', 'UTG+2'];
+for (const [name, p] of Object.entries(calPresets)) {
+  const P = T6.normalizeParams(p.spot);
+  if (P.seats !== 9 || !p.group) continue;
+  const listed = p.group.split(',').map((g) => g.trim());
+  const treeGroups = new Set(T6.buildTree(P).nodes.filter((n) => n.group).map((n) => n.group));
+  const notEarly = listed.filter((g) => !g.split(' ').some((t) => EARLY_9.includes(t)));
+  const unknownGroups = listed.filter((g) => !treeGroups.has(g));
+  check(`sixmax-calibration ${name}: every group names UTG, UTG+1 or UTG+2`, notEarly.length === 0, notEarly.join(', '));
+  check(`sixmax-calibration ${name}: every group is a group of the tree`, unknownGroups.length === 0, unknownGroups.join(', ') || `${listed.length} groups of ${treeGroups.size}`);
+  check(`sixmax-calibration ${name}: no duplicate group`, new Set(listed).size === listed.length);
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {
