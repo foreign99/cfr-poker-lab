@@ -55,6 +55,7 @@ const postflop = require('../lib/postflop');
 const RZ = require('../lib/realization');
 const B = require('../lib/realization-balanced');
 const { runDamp } = require('./damp-table');
+const { assertFullSolve } = require('./full-solve');
 const { parseShard, shardSlice } = require('../lib/shard');
 
 const PRESET = (() => {
@@ -194,7 +195,8 @@ async function runShard() {
     // not change when samples are added, so the ranges hash of each terminal stays the same and a run stopped by
     // --budgetMin resumes with the samples it saved. Later rounds use the calibrated solve (new ranges, new samples).
     const base = round === 1 && OPT.start !== 'calibrated' ? 'flat' : 'calibrated';
-    const sol = await six.solve({ ...spot, iterations: OPT.iterations, realization: base }, () => {});
+    const solveSpot = { ...spot, iterations: OPT.iterations, realization: base };
+    const sol = assertFullSolve(await six.solve(solveSpot, () => {}), solveSpot, `round ${round} preflop (${base})`);
     summary(sol, `round ${round} preflop (${base})`);
     const parent = tableRef(base);
     const terms = flopTerminals(sol);
@@ -271,7 +273,10 @@ async function runShard() {
       log(`round ${round}: damped table r${String(r.round).padStart(2, '0')} saved, ${r.file}`);
     }
   }
-  if (!OPT.dry && !stopped && !OPT.shard) summary(await six.solve({ ...spot, iterations: OPT.iterations }, () => {}), 'final preflop (calibrated)');
+  if (!OPT.dry && !stopped && !OPT.shard) {
+    const finalSpot = { ...spot, iterations: OPT.iterations };
+    summary(assertFullSolve(await six.solve(finalSpot, () => {}), finalSpot, 'final preflop (calibrated)'), 'final preflop (calibrated)');
+  }
   log(`done in ${((Date.now() - tStart) / 60e3).toFixed(1)} min`);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
