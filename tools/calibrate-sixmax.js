@@ -56,7 +56,6 @@ const postflop = require('../lib/postflop');
 const RZ = require('../lib/realization');
 const B = require('../lib/realization-balanced');
 const { runDamp } = require('./damp-table');
-const { assertFullSolve } = require('./full-solve');
 const { parseShard, shardSlice } = require('../lib/shard');
 
 const PRESET = (() => {
