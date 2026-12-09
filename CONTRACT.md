@@ -288,7 +288,12 @@ the release assets and starts the Pages build).
   spot with no earlier damped table has nothing to blend with and stores `D_1 = T_1` (alpha 1 in the file); a seed
   (`damp-table.js --seed --preset <p> --from <dirA> --from <dirB> --round N --dir <target>`, oldest folder first)
   starts a spot from the blend of earlier rounds instead. Locally: `calibrate-sixmax.js --damp [alpha]` after each
-  complete round. A plan file also holds `rfi` (UTG, HJ, CO, BTN, SB in %), `table: { version, round }` (round 0: no
+  complete round. A seed can also come from the damped table of another seat layout:
+  `damp-table.js --seed-table <damped file> --preset <p> --rename UTG=LJ --copy "SRP UTG vs BB=UTG,UTG+1" --round N --dir <target>`
+  renames the seat in every group (whole seat names only, so "UTG" never changes "UTG+1"), adds each `--copy` group once per
+  listed seat (taken from the unrenamed source group), refuses a key that is not a group of the preset's tree or that is
+  used twice, runs one preflop solve for both `rfi` rows, and stores `source` (file, sha1, spot key, round, rename, copies)
+  in the file. Seed groups that are not in the preset's `group` list are never planned or measured, so they stay frozen. A plan file also holds `rfi` (UTG, HJ, CO, BTN, SB in %), `table: { version, round }` (round 0: no
   damped table) and `iterations` of its preflop solve.
   File: `realization-samples/<spotKey>/damped/rNN.json` (NN = round, two digits; never overwritten):
   `{ group: 'damped table', createdAt, round, alpha, parent /* table version the round's plan used */, coverage /* matching

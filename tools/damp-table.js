@@ -14,6 +14,13 @@
 //       first damped table from earlier sample folders (oldest first): D = T_A, then blended with T_B, ...
 //       Written under <target>/<spotKey>/damped/rN.json.
 //
+//   node tools/damp-table.js --seed-table <damped file> --preset <name> [--rename UTG=LJ] [--copy "SRP UTG vs BB=UTG,UTG+1"] ... --round N --dir <target> [--alpha 0.5]
+//       first damped table of a spot from the damped table of another seat layout (six seats to nine): every group of the
+//       file is renamed (whole seat tokens), each --copy adds the group SOURCE (a key of the unrenamed file) once per seat
+//       listed, with the rename's seat replaced by that seat. Refuses a resulting key that is not a group of the preset's
+//       tree, a collision of two keys, a missing source group, and an existing target file. One solve (--iterations or the
+//       preset's) gives both RFI rows. Stores `source` { file, sha1, spotKey, round, rename, copies } in the file.
+//
 // First damped round of a spot with no earlier damped table (plan mode): there is nothing to blend with, so D_1 = T_1
 // (alpha 1 is stored in the file). Seeds are the way to start with a blend of two rounds.
 // Prints one convergence line and appends it to the GitHub job summary (GITHUB_STEP_SUMMARY).
@@ -24,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
+const treeMod = require('../engines/sixmax-preflop/tree');
 const { assertFullSolve } = require('./full-solve');
 
 const STEP_LIMIT = 1.0, MEASURED_LIMIT = 2.0, MAX_EXPL = 5; // MAX_EXPL: the library's default for samples that count
@@ -141,6 +149,69 @@ async function runSeed(o) {
   return { round: o.round, file, rfi };
 }
 
+// ---- seed from a table of another seat layout ----
+const parseRename = (text) => {
+  const m = /^([^=\s]+)=([^=\s]+)$/.exec(String(text));
+  if (!m) throw refuse(`--rename needs FROM=TO (a seat name each), got "${text}"`);
+  return { from: m[1], to: m[2] };
+};
+const parseCopy = (text) => {
+  const i = String(text).lastIndexOf('=');
+  const targets = i < 0 ? [] : text.slice(i + 1).split(',').map((x) => x.trim()).filter(Boolean);
+  if (i < 1 || !targets.length) throw refuse(`--copy needs "GROUP=SEAT,SEAT", got "${text}"`);
+  return { group: text.slice(0, i).trim(), targets };
+};
+
+// Groups of the new table: every source group renamed, then the copies (taken from the unrenamed source group).
+// Throws a refusal for a missing source group, a copy without --rename, or two groups with one key.
+function seedTableGroups(srcGroups, rename, copies) {
+  const out = {};
+  const put = (key, group, what) => {
+    if (key in out) throw refuse(`two groups would be called "${key}" (${what})`);
+    out[key] = group;
+  };
+  for (const [key, g] of Object.entries(srcGroups)) {
+    put(rename ? RZ.renameGroupKey(key, rename.from, rename.to) : key, rename ? RZ.renameSeatGroup(g, rename.from, rename.to) : JSON.parse(JSON.stringify(g)), `renamed from "${key}"`);
+  }
+  if (copies.length && !rename) throw refuse('--copy needs --rename (the seat it replaces is the FROM of the rename)');
+  for (const c of copies) {
+    if (!srcGroups[c.group]) throw refuse(`--copy source "${c.group}" is not a group of the table`);
+    for (const seat of c.targets) put(RZ.renameGroupKey(c.group, rename.from, seat), RZ.renameSeatGroup(srcGroups[c.group], rename.from, seat), `copy of "${c.group}" for ${seat}`);
+  }
+  return out;
+}
+
+const treeGroupNames = (P) => new Set(treeMod.buildTree(P).nodes.filter((n) => n.group).map((n) => n.group));
+const sourceSpotKey = (file) => { const k = path.basename(path.dirname(path.dirname(file))); return /^\dmax-[0-9a-f]+$/.test(k) ? k : null; };
+
+function readDampedFile(file) {
+  let text, d;
+  try { text = fs.readFileSync(file, 'utf8'); d = JSON.parse(text); } catch (e) { throw refuse(`cannot read ${file}: ${e.message}`); }
+  if (!d || d.group !== 'damped table' || !d.groups) throw refuse(`${file} is not a damped table file`);
+  return { d, sha1: require('crypto').createHash('sha1').update(text).digest('hex') };
+}
+
+// Seed from a damped table: o { file, spot, rename: { from, to }, copies: [{ group, targets }], round, dir, alpha, iterations }.
+async function runSeedTable(o) {
+  const alpha = o.alpha === undefined ? RZ.DAMP_ALPHA : Number(o.alpha);
+  if (!Number.isInteger(o.round) || o.round < 1) throw refuse('--seed-table needs --round N');
+  const sp = spotParams(o.spot, o.iterations || 1000);
+  const key = six.spotKey(sp.P);
+  const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(o.round)}.json`);
+  if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
+  const file = path.resolve(o.file);
+  const src = readDampedFile(file);
+  const groups = seedTableGroups(src.d.groups, o.rename || null, o.copies || []);
+  const known = treeGroupNames(sp.P), unknown = Object.keys(groups).filter((g) => !known.has(g));
+  if (unknown.length) throw refuse(`not groups of the ${key} tree: ${unknown.join(', ')}`);
+  const row = await rfiFrom(sp, { key, alpha, groups }, 'seed');
+  const source = { file, sha1: src.sha1, spotKey: sourceSpotKey(file), round: src.d.round === undefined ? null : src.d.round, rename: o.rename || null, copies: o.copies || [] };
+  const rfi = { measured: row, damped: row };
+  const saved = RZ.saveDampedTable(key, { round: o.round, alpha, parent: null, coverage: null, rfi, source, groups }, { dir: o.dir });
+  report(convergenceLine(key, o.round, alpha, null, rfi, null, `seed from table ${path.basename(file)}: ${Object.keys(groups).length} groups`), [['seed (measured = damped)', row]]);
+  return { round: o.round, file: saved, rfi, groups: Object.keys(groups) };
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const arg = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : (argv[i + 1] === undefined || argv[i + 1].startsWith('--') ? true : argv[i + 1]); };
@@ -148,6 +219,14 @@ async function main() {
   const dir = arg('dir');
   if (!dir || dir === true) throw refuse('--dir <samples dir> is required');
   const common = { dir: path.resolve(String(dir)), alpha: arg('alpha'), iterations: arg('iterations') ? Number(arg('iterations')) : undefined };
+  if (arg('seed-table')) {
+    const name = arg('preset');
+    const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
+    if (!presets[name]) throw refuse(`unknown preset ${name}`);
+    const rn = arg('rename');
+    return runSeedTable({ ...common, file: String(arg('seed-table')), spot: presets[name].spot || {}, rename: rn && rn !== true ? parseRename(rn) : null,
+      copies: all('copy').map(parseCopy), round: Number(arg('round')), iterations: common.iterations || presets[name].iterations });
+  }
   if (arg('seed')) {
     const name = arg('preset');
     const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
@@ -164,4 +243,4 @@ async function main() {
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, coverageOf, convergenceLine, maxDiff, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, runSeedTable, rfiFrom, seedTableGroups, coverageOf, convergenceLine, maxDiff, STEP_LIMIT, MEASURED_LIMIT };

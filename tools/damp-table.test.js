@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'damp-tool-'));
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const { className } = require('../lib/equity');
-const { runDamp, runSeed, convergenceLine, maxDiff, STEP_LIMIT } = require('./damp-table');
+const { runDamp, runSeed, runSeedTable, seedTableGroups, convergenceLine, maxDiff, STEP_LIMIT } = require('./damp-table');
 
 let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
@@ -214,6 +214,88 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     const r = cli(seedExisting);
     check('CLI refusal (seed target exists): exit 1 and the file is untouched', r.status === 1 && /refused/.test(r.stderr) && fs.readFileSync(ex, 'utf8') === 'keep', `exit ${r.status}`);
   }
+  // ---- seed from a table of another seat layout (N2) ----
+  {
+    const PRESETS = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
+    const NINE_SPOT = PRESETS['rake5-open-2.5bb-9max'].spot, SIX_SPOT = PRESETS['rake5-open-2.5bb'].spot || {};
+    const IT = 10;
+    const vec = (base) => Array.from({ length: 169 }, (_, c) => +(base + c / 1000).toFixed(4));
+    const mkGroup = (ip, oop, base) => ({ n: 20, m: 0.8, groups: 3, terminals: 1, ip, oop,
+      [ip]: vec(base), [ip + 'avg']: base, [ip + 'meas']: vec(0).map((_, c) => (c % 2 ? 1 : 0)),
+      [oop]: vec(base + 0.5), [oop + 'avg']: base + 0.5, [oop + 'meas']: vec(0).map(() => 1) });
+    const writeDamped = (name, groups, round = 7) => {
+      const f = path.join(TMP, name, '6max-aaaaaaaaaaaa', 'damped', `r${String(round).padStart(2, '0')}.json`);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify({ group: 'damped table', createdAt: '2026-12-01T00:00:00Z', round, alpha: 0.5, parent: null, coverage: 1, rfi: null, groups }));
+      return f;
+    };
+    const sha = (f) => require('crypto').createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+    const sixSrc = { 'SRP UTG vs BB': mkGroup('UTG', 'BB', 1.0), 'SRP BTN vs BB': mkGroup('BTN', 'BB', 0.9) };
+    const withDir = (name) => ({ dir: dirOf(name), round: 1, iterations: IT });
+
+    // renaming: whole tokens only, and every per-seat field
+    const RZR = RZ.renameGroupKey;
+    check('renameGroupKey: whole tokens ("UTG" never hits "UTG+1")', RZR('SRP UTG vs BB', 'UTG', 'LJ') === 'SRP LJ vs BB' && RZR('SRP UTG+1 vs UTG', 'UTG', 'LJ') === 'SRP UTG+1 vs LJ' && RZR('3BP BTN vs BB', 'UTG', 'LJ') === '3BP BTN vs BB');
+    const g1 = mkGroup('UTG+1', 'UTG', 1.2), r1g = RZ.renameSeatGroup(g1, 'UTG', 'LJ');
+    check('renameSeatGroup: UTG+1 and its fields stay, the UTG fields and oop move to LJ', r1g.ip === 'UTG+1' && r1g.oop === 'LJ' && r1g['UTG+1'] && !r1g['UTG'] && r1g.LJ && r1g.LJavg === g1.UTGavg && JSON.stringify(r1g.LJmeas) === JSON.stringify(g1.UTGmeas) && JSON.stringify(r1g['UTG+1meas']) === JSON.stringify(g1['UTG+1meas']));
+    const g2 = mkGroup('UTG', 'BB', 1.0), r2g = RZ.renameSeatGroup(g2, 'UTG', 'LJ');
+    check('renameSeatGroup: ip, <pos>, <pos>avg, <pos>meas renamed, other fields kept, input unchanged', r2g.ip === 'LJ' && r2g.oop === 'BB' && JSON.stringify(r2g.LJ) === JSON.stringify(g2.UTG) && r2g.LJavg === g2.UTGavg && JSON.stringify(r2g.LJmeas) === JSON.stringify(g2.UTGmeas) && r2g.BB && r2g.n === 20 && r2g.m === 0.8 && !('UTG' in r2g) && g2.ip === 'UTG' && 'UTG' in g2 && r2g.LJ !== g2.UTG);
+
+    // pure builder: copies come from the unrenamed source group
+    const built = seedTableGroups(sixSrc, { from: 'UTG', to: 'HJ' }, [{ group: 'SRP UTG vs BB', targets: ['CO', 'UTG'] }]);
+    check('seedTableGroups: renamed groups plus one copy per target seat', JSON.stringify(Object.keys(built).sort()) === JSON.stringify(['SRP BTN vs BB', 'SRP CO vs BB', 'SRP HJ vs BB', 'SRP UTG vs BB']));
+    check('seedTableGroups: a copy is the unrenamed source with the seat replaced (copy to UTG keeps UTG)', built['SRP CO vs BB'].ip === 'CO' && JSON.stringify(built['SRP CO vs BB'].CO) === JSON.stringify(sixSrc['SRP UTG vs BB'].UTG) && built['SRP UTG vs BB'].ip === 'UTG' && JSON.stringify(built['SRP UTG vs BB'].UTGmeas) === JSON.stringify(sixSrc['SRP UTG vs BB'].UTGmeas) && built['SRP HJ vs BB'].ip === 'HJ');
+    check('seedTableGroups: does not change its input', sixSrc['SRP UTG vs BB'].ip === 'UTG' && 'UTG' in sixSrc['SRP UTG vs BB']);
+
+    // six-seat run through the function: groups, source, loadDampedTable
+    const f6 = writeDamped('src6', sixSrc);
+    const o6 = { file: f6, spot: SIX_SPOT, rename: { from: 'UTG', to: 'HJ' }, copies: [{ group: 'SRP UTG vs BB', targets: ['CO'] }], ...withDir('seed6') };
+    const k6 = six.spotKey(six.normalizeParams(SIX_SPOT));
+    const res6 = await runSeedTable(o6);
+    const l6 = RZ.loadDampedTable(k6, { dir: dirOf('seed6') }), raw6 = JSON.parse(fs.readFileSync(res6.file, 'utf8'));
+    check('seed table: loadDampedTable reads it (round 1, alpha 0.5, no parent, no coverage)', !!l6 && l6.damped.round === 1 && l6.damped.alpha === 0.5 && l6.damped.parent === null && l6.damped.coverage === null && JSON.stringify(Object.keys(l6.groups).sort()) === JSON.stringify(['SRP BTN vs BB', 'SRP CO vs BB', 'SRP HJ vs BB']));
+    check('seed table: source stored (file, sha1, spotKey, round, rename, copies)', raw6.source && raw6.source.file === path.resolve(f6) && raw6.source.sha1 === sha(f6) && raw6.source.spotKey === '6max-aaaaaaaaaaaa' && raw6.source.round === 7
+      && JSON.stringify(raw6.source.rename) === '{"from":"UTG","to":"HJ"}' && JSON.stringify(raw6.source.copies) === '[{"group":"SRP UTG vs BB","targets":["CO"]}]');
+    check('seed table: one solve gives both RFI rows, equal, and the seed is not the flat solve', SEATS.every((x) => raw6.rfi.measured[x] > 0) && sameRfi(raw6.rfi.measured, raw6.rfi.damped) && l6.damped.rfi.damped.UTG === raw6.rfi.damped.UTG);
+    check('seed table: values are the source values (renamed, copied), flags kept', JSON.stringify(l6.groups['SRP HJ vs BB'].HJ) === JSON.stringify(sixSrc['SRP UTG vs BB'].UTG) && JSON.stringify(l6.groups['SRP CO vs BB'].COmeas) === JSON.stringify(sixSrc['SRP UTG vs BB'].UTGmeas) && JSON.stringify(l6.groups['SRP BTN vs BB']) === JSON.stringify(sixSrc['SRP BTN vs BB']));
+    check('seed table: refuses an existing target file, leaves it as it was', await rejects(() => runSeedTable(o6), /never overwritten/) && fs.readFileSync(res6.file, 'utf8') === JSON.stringify(raw6));
+
+    // refusals: nothing written
+    const refuse1 = async (name, over, re) => { const o = { ...o6, ...withDir(name), ...over }; const ok = await rejects(() => runSeedTable(o), re); return ok && !fs.existsSync(dirOf(name)); };
+    check('seed table: refuses a renamed key that is not a group of the tree', await refuse1('r-unk', { rename: { from: 'UTG', to: 'XX' }, copies: [] }, /not groups of the 6max-.* tree: SRP XX vs BB/));
+    check('seed table: refuses a copy target that is not a group of the tree', await refuse1('r-unk2', { copies: [{ group: 'SRP UTG vs BB', targets: ['LJ'] }] }, /not groups of the .* tree: SRP LJ vs BB/));
+    check('seed table: refuses two renamed groups with one key (collision)', await refuse1('r-col', { file: writeDamped('src-col', { ...sixSrc, 'SRP HJ vs BB': mkGroup('HJ', 'BB', 0.8) }), copies: [] }, /two groups would be called "SRP HJ vs BB"/));
+    check('seed table: refuses a copy whose key is already taken (collision)', await refuse1('r-col2', { copies: [{ group: 'SRP UTG vs BB', targets: ['HJ'] }] }, /two groups would be called "SRP HJ vs BB"/));
+    check('seed table: refuses two copies with one key', await refuse1('r-col3', { copies: [{ group: 'SRP UTG vs BB', targets: ['CO'] }, { group: 'SRP UTG vs BB', targets: ['CO'] }] }, /two groups would be called "SRP CO vs BB"/));
+    check('seed table: refuses a copy source that is not in the table', await refuse1('r-src', { copies: [{ group: 'SRP CO vs BB', targets: ['CO'] }] }, /"SRP CO vs BB" is not a group of the table/));
+    check('seed table: refuses a copy without a rename', await refuse1('r-nor', { rename: null }, /--copy needs --rename/));
+    check('seed table: refuses a file that is not a damped table', await refuse1('r-bad', { file: f6.replace('r07', 'r99') }, /cannot read/) && await (async () => { const f = path.join(TMP, 'notdamped.json'); fs.writeFileSync(f, '{"groups":{}}'); return refuse1('r-bad2', { file: f }, /not a damped table file/); })());
+    check('seed table: refuses a round that is not a positive integer', await refuse1('r-rnd', { round: 0 }, /needs --round/));
+
+    // CLI (six-seat preset, 10 iterations)
+    const dcl = dirOf('cli-seed');
+    const rc = cli(['--seed-table', f6, '--preset', 'rake5-open-2.5bb', '--rename', 'UTG=HJ', '--copy', 'SRP UTG vs BB=CO', '--round', '1', '--dir', dcl, '--iterations', String(IT)]);
+    const lc = RZ.loadDampedTable(k6, { dir: dcl });
+    check('CLI --seed-table: exit 0, table written with the same groups and RFI as the function', rc.status === 0 && !!lc && JSON.stringify(Object.keys(lc.groups).sort()) === JSON.stringify(Object.keys(l6.groups).sort()) && sameRfi(lc.damped.rfi.damped, l6.damped.rfi.damped), `exit ${rc.status} ${(rc.stderr || '').slice(0, 120)}`);
+    const rc2 = cli(['--seed-table', f6, '--preset', 'rake5-open-2.5bb', '--rename', 'UTG=HJ', '--copy', 'SRP UTG vs BB=CO', '--round', '1', '--dir', dcl, '--iterations', String(IT)]);
+    check('CLI --seed-table: second run refused with exit 1', rc2.status === 1 && /damp-table: refused:/.test(rc2.stderr));
+    const rc3 = cli(['--seed-table', f6, '--preset', 'rake5-open-2.5bb', '--rename', 'UTG', '--round', '1', '--dir', dirOf('cli-seed2')]);
+    check('CLI --seed-table: a bad --rename is refused with exit 1', rc3.status === 1 && /needs FROM=TO/.test(rc3.stderr) && !fs.existsSync(dirOf('cli-seed2')));
+    const rc4 = cli(['--seed-table', f6, '--preset', 'rake5-open-2.5bb', '--copy', 'SRP UTG vs BB', '--rename', 'UTG=HJ', '--round', '1', '--dir', dirOf('cli-seed3')]);
+    check('CLI --seed-table: a bad --copy is refused with exit 1', rc4.status === 1 && /needs "GROUP=SEAT,SEAT"/.test(rc4.stderr));
+
+    // nine seats: the plan's rename and copies on a synthetic six-seat table, 10 iterations
+    const nineSrc = { 'SRP UTG vs BB': mkGroup('UTG', 'BB', 1.0), 'SRP BB vs SB': mkGroup('BB', 'SB', 0.95), 'SRP UTG vs SB': mkGroup('UTG', 'SB', 1.1) };
+    const f9 = writeDamped('src9', nineSrc);
+    const k9 = six.spotKey(six.normalizeParams(NINE_SPOT));
+    const res9 = await runSeedTable({ file: f9, spot: NINE_SPOT, rename: { from: 'UTG', to: 'LJ' }, copies: [{ group: 'SRP UTG vs BB', targets: ['UTG', 'UTG+1', 'UTG+2'] }, { group: 'SRP UTG vs SB', targets: ['UTG', 'UTG+1', 'UTG+2'] }], ...withDir('seed9') });
+    const l9 = RZ.loadDampedTable(k9, { dir: dirOf('seed9') });
+    const NINE9 = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB'];
+    check('seed table, nine seats: key 9max-3b2085064396, 9 groups, loadDampedTable reads them', k9 === '9max-3b2085064396' && res9.file.includes(k9) && !!l9 && Object.keys(l9.groups).length === 9 && ['SRP LJ vs BB', 'SRP LJ vs SB', 'SRP UTG vs BB', 'SRP UTG+1 vs BB', 'SRP UTG+2 vs BB', 'SRP UTG vs SB', 'SRP UTG+1 vs SB', 'SRP UTG+2 vs SB', 'SRP BB vs SB'].every((g) => l9.groups[g]));
+    check('seed table, nine seats: UTG+1 copy has ip UTG+1 and the source UTG values; LJ group has LJ fields', l9.groups['SRP UTG+1 vs BB'].ip === 'UTG+1' && JSON.stringify(l9.groups['SRP UTG+1 vs BB']['UTG+1']) === JSON.stringify(nineSrc['SRP UTG vs BB'].UTG) && !('UTG' in l9.groups['SRP UTG+1 vs BB']) && l9.groups['SRP LJ vs SB'].ip === 'LJ' && 'LJmeas' in l9.groups['SRP LJ vs SB']);
+    check('seed table, nine seats: RFI rows have the eight nine-seat seats', NINE9.every((x) => l9.damped.rfi.damped[x] > 0 && l9.damped.rfi.measured[x] === l9.damped.rfi.damped[x]));
+  }
+
   check('S2: still no new file in the engine cache folder after everything', newTestFiles(cacheBefore).length === 0);
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   fs.rmSync(TMP, { recursive: true, force: true });
