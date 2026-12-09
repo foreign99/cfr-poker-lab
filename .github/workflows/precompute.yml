@@ -13,7 +13,8 @@ name: Precompute
 # and solves every flop again; it needs "force" off, since force starts without the data.
 # Input "damp" (sixmax-calibration, start calibrated): after the merge, tools/damp-table.js blends this round's samples
 # into the damped table of the spot (realization-samples/<spotKey>/damped/rNN.json) that the next round and the chart
-# export use. It refuses (the merge fails, nothing is published) when too few flops were solved. Every publish also
+# export use. It refuses (the merge fails, nothing is published) when too few flops were solved; the merged data of that
+# round is then kept as the artifact cfr-data-undamped (7 days). Every publish also
 # keeps a copy of its data as cfr-data-run<N>.tar.gz, so each round's samples stay recoverable.
 # See CONTRACT.md, "Precomputed data".
 on:
@@ -272,6 +273,15 @@ jobs:
         run: |
           mkdir -p shards
           node tools/merge-data.js --out data --base "$RUNNER_TEMP/base" shards/*/
+      # Only a damped calibration round: keep the merged data before the damp step, which can refuse (coverage, wrong
+      # parent) and fail the job. Without this copy the round's solves would survive only in the shard artifacts (1 day).
+      - uses: actions/upload-artifact@v7
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
+        with:
+          name: cfr-data-undamped
+          path: data
+          if-no-files-found: error
+          retention-days: 7
       # Only a damped calibration round: the plan says which ranges the round used. Refuses (fails the job, so nothing
       # is published) when fewer than 90% of the planned flops exist, or when the data holds another damped table
       # than the plan's preflop solve used.
