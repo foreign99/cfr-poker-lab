@@ -353,6 +353,102 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     check('six seats, plan parent round 0: not refused for a seed (same coverage refusal as before)', await rejects(() => run(dirOf('six-noseed'), { version: null, round: 0 }, { terminals: {} }), /no samples|coverage/));
   }
 
+  // ---- nine seats: reseed of the newest table plus frozen late-seat groups from the renamed six-seat table (E: r04 seed) ----
+  {
+    const PRESETS = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
+    const NINE_P = PRESETS['rake5-open-2.5bb-9max'], SIX_P = PRESETS['rake5-open-2.5bb'];
+    const K9 = six.spotKey(six.normalizeParams(NINE_P.spot)), K6 = six.spotKey(six.normalizeParams(SIX_P.spot));
+    const EARLY = NINE_P.group.split(',');
+    const SIX_NAMES = ['SRP UTG vs BB', 'SRP BTN vs HJ', 'SRP BTN vs SB', 'SRP CO vs BB', 'SRP BTN vs BB', 'SRP UTG vs SB', 'SRP HJ vs SB', 'SRP HJ vs BB', 'SRP CO vs SB', '3BP BB vs SB', 'SRP BB vs SB', '3BP BTN vs BB'];
+    const FROZEN9 = ['SRP LJ vs BB', 'SRP BTN vs HJ', 'SRP BTN vs SB', 'SRP CO vs BB', 'SRP BTN vs BB', 'SRP LJ vs SB', 'SRP HJ vs SB', 'SRP HJ vs BB', 'SRP CO vs SB', '3BP BB vs SB', 'SRP BB vs SB', '3BP BTN vs BB'];
+    const ipOop = (name) => { const t = name.split(' '); return [t[1], t[3]]; };
+    const vec = (base) => Array.from({ length: 169 }, (_, c) => +(base + c / 1000).toFixed(4));
+    const mk = (name, base, meas = (c) => (c % 2 ? 1 : 0)) => {
+      const [ip, oop] = ipOop(name);
+      return { n: 20, m: 0.8, groups: 3, terminals: 1, ip, oop, [ip]: vec(base), [ip + 'avg']: base, [ip + 'meas']: vec(0).map((_, c) => meas(c)),
+        [oop]: vec(base + 0.5), [oop + 'avg']: base + 0.5, [oop + 'meas']: vec(0).map(() => 1) };
+    };
+    const BALSPEC = { name: 'balanced', version: 2, minSide: 2, smooth: 0.5, fill: true, fillPasses: 3 };
+    const writeTable = (dir, key, round, groups, extra = {}) => {
+      const f = path.join(dir, key, 'damped', `r${String(round).padStart(2, '0')}.json`);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify({ group: 'damped table', createdAt: '2026-12-01T00:00:00Z', round, alpha: 0.5, parent: null, coverage: 1, rfi: null, ...extra, groups }));
+      return f;
+    };
+    const IT9 = 10;
+    const sha = (f) => require('crypto').createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+    // parent: nine-seat damped r03 (default estimator): 27 early groups and the 12 old frozen ones, plus one sample set for 'SRP UTG vs BB'
+    const D3 = dirOf('fz-r03');
+    writeTable(D3, K9, 3, Object.fromEntries([...EARLY, ...FROZEN9].map((g, i) => [g, mk(g, 0.9 + i / 100)])));
+    const rg = { UTG: { AA: 1, KK: 1 }, BB: { AA: 1, KK: 1 } };
+    RZ.saveSample(K9, { terminalKey: 'tz', board: BOARDS[0], pot: 10, rangesHash: RZ.rangesHash(rg), ranges: rg, createdAt: '2026-12-01T00:00:00Z',
+      solver: { iterations: 100, exploitabilityPctPot: 0.5 }, ev: { UTG: { AhAd: 5 }, BB: {} }, eq: { UTG: { AhAd: 0.8 }, BB: {} }, group: 'SRP UTG vs BB', oop: 'BB', ip: 'UTG' }, { dir: D3 });
+    // six-seat source (balanced, round 9) in a folder named by the six-seat spot key
+    const sixGroups = Object.fromEntries(SIX_NAMES.map((g, i) => [g, mk(g, 1.0 + i / 50)]));
+    const F6 = writeTable(dirOf('fz-six'), K6, 9, sixGroups, { estimator: BALSPEC, iterations: 3000 });
+    const frozenOpts = { file: F6, expectKey: K6, rename: { from: 'UTG', to: 'LJ' } };
+    const base = { spot: NINE_P.spot, from: D3, iterations: IT9, early: EARLY };
+
+    // plain reseed (no frozen groups) and reseed with frozen groups, same input
+    const plain = await runReseed({ spot: NINE_P.spot, from: D3, iterations: IT9, dir: dirOf('fz-plain') });
+    const fr = await runReseed({ ...base, frozen: frozenOpts, dir: dirOf('fz-out') });
+    const out = JSON.parse(fs.readFileSync(fr.file, 'utf8')), pl = JSON.parse(fs.readFileSync(plain.file, 'utf8'));
+    const names = Object.keys(out.groups);
+    check('frozen reseed, nine seats: key 9max-3b2085064396, exactly 39 groups (27 early + 12 frozen) with the expected names',
+      K9 === '9max-3b2085064396' && fr.file.includes(K9) && names.length === 39 && EARLY.length === 27 && FROZEN9.length === 12 && JSON.stringify([...names].sort()) === JSON.stringify([...EARLY, ...FROZEN9].sort()));
+    check('frozen reseed: the 12 frozen groups are byte-equal to the renamed six-seat groups (no second estimator pass)',
+      FROZEN9.every((g) => { const six6 = SIX_NAMES.find((s) => RZ.renameGroupKey(s, 'UTG', 'LJ') === g); return JSON.stringify(out.groups[g]) === JSON.stringify(RZ.renameSeatGroup(sixGroups[six6], 'UTG', 'LJ')); }));
+    check('frozen reseed: the 27 early groups equal a plain --reseed of the same table', EARLY.every((g) => JSON.stringify(out.groups[g]) === JSON.stringify(pl.groups[g])) && JSON.stringify(out.groups['SRP UTG vs BB']) !== JSON.stringify(JSON.parse(fs.readFileSync(path.join(D3, K9, 'damped', 'r03.json'), 'utf8')).groups['SRP UTG vs BB']));
+    check('frozen reseed: the frozen groups differ from the old r03 ones (they were replaced)', JSON.stringify(out.groups['SRP BTN vs BB']) !== JSON.stringify(pl.groups['SRP BTN vs BB']));
+    const p3 = RZ.loadDampedTable(K9, { dir: D3 }), l4 = RZ.loadDampedTable(K9, { dir: dirOf('fz-out') });
+    check('frozen reseed: round 4, parent r03, estimator balanced v2, iterations stored, newest table of the key', fr.round === 4 && out.round === 4 && out.parent === p3.version && out.estimator.name === 'balanced' && out.estimator.version === 2 && out.iterations === IT9 && !!l4 && l4.damped.round === 4);
+    const sf = out.source && out.source.frozen;
+    check('frozen reseed: source records the six-seat key, round, version, hash, rename and the 12 groups', !!sf && sf.spotKey === K6 && sf.round === 9 && sf.sha1 === sha(F6) && /^damped-r09-[0-9a-f]{12}$/.test(sf.version) && sf.rename.from === 'UTG' && sf.rename.to === 'LJ' && JSON.stringify([...sf.groups].sort()) === JSON.stringify([...FROZEN9].sort()) && out.source.early.length === 27);
+    check('frozen reseed: both RFI rows have the eight nine-seat seats', ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB'].every((x) => out.rfi.damped[x] > 0 && out.rfi.measured[x] > 0));
+    check('frozen reseed: the parent folder and the six-seat source are unchanged', RZ.loadDampedTable(K9, { dir: D3 }).version === p3.version && sha(F6) === sf.sha1);
+
+    // refusals: nothing written
+    const refuseF = async (name, over, re) => { const dd = dirOf('fz-' + name); let msg = 'no refusal'; const ok = await rejects(async () => { try { return await runReseed({ ...base, dir: dd, frozen: frozenOpts, ...over }); } catch (e) { msg = e.message; throw e; } }, re); if (!ok) console.log('   refuseF ' + name + ': ' + msg.slice(0, 200)); return ok && !fs.existsSync(dd); };
+    check('frozen reseed: refuses a missing six-seat source', await refuseF('miss', { frozen: { ...frozenOpts, file: path.join(dirOf('fz-six'), K6, 'damped', 'r10.json') } }, /cannot read/));
+    const FW = writeTable(dirOf('src-wrong'), '6max-599a8e5128d0', 9, sixGroups, { estimator: BALSPEC });
+    check('frozen reseed: refuses a source with the wrong spot key (another size)', await refuseF('wrong', { frozen: { ...frozenOpts, file: FW } }, /is for spot 6max-599a8e5128d0, expected 6max-2aff7447f57e/));
+    const FU = writeTable(path.join(TMP, 'src-nokey'), 'sixseat', 9, sixGroups, { estimator: BALSPEC });
+    check('frozen reseed: refuses a source whose folder is not a spot key', await refuseF('nokey', { frozen: { ...frozenOpts, file: FU } }, /is for spot \(unknown/));
+    const FD = writeTable(dirOf('src-dflt'), K6, 9, sixGroups);
+    check('frozen reseed: refuses a source of the default estimator (no mixing of estimators)', await refuseF('dflt', { frozen: { ...frozenOpts, file: FD } }, /groups of two estimators cannot be mixed/));
+    check('frozen reseed: refuses a source without the rename', await refuseF('norn', { frozen: { ...frozenOpts, rename: null } }, /needs --frozen-preset/));
+    check('frozen reseed: refuses frozen groups with no early list', await refuseF('noearly', { early: [] }, /needs the early groups/));
+    check('frozen reseed: a rename that leaves a parent group without a frozen partner is refused (stray group)', await refuseF('tree', { frozen: { ...frozenOpts, rename: { from: 'UTG', to: 'XX' } } }, /neither early nor in the frozen source/));
+    check('frozen reseed: refuses an early group that is also frozen', await refuseF('both', { early: [...EARLY, 'SRP CO vs BB'] }, /both early \(measured\) and frozen: SRP CO vs BB/));
+    check('frozen reseed: refuses a parent group that is neither early nor frozen', await refuseF('stray', { frozen: { ...frozenOpts, file: writeTable(dirOf('fz-six2'), K6, 9, Object.fromEntries(SIX_NAMES.slice(1).map((g) => [g, sixGroups[g]])), { estimator: BALSPEC }) } }, /neither early nor in the frozen source: SRP LJ vs BB/));
+    check('frozen reseed: refuses an early group missing from the parent', await refuseF('miss2', { early: [...EARLY, 'SRP LJ vs UTG+9'] }, /early groups missing from the reseeded table: SRP LJ vs UTG\+9/));
+    check('frozen reseed: refuses an existing round 4', await rejects(() => runReseed({ ...base, dir: dirOf('fz-out'), frozen: frozenOpts }), /never overwritten/));
+
+    // CLI
+    const dry = cli(['--reseed', '--preset', 'rake5-open-2.5bb-9max', '--from', D3, '--frozen-from', F6, '--frozen-preset', 'rake5-open-2.5bb', '--rename', 'UTG=LJ', '--dir', dirOf('fz-cli'), '--dry']);
+    check('CLI --reseed --frozen-from --dry: exit 0, nothing written', dry.status === 0 && /would write .*r04\.json/.test(dry.stdout) && !fs.existsSync(dirOf('fz-cli')), `exit ${dry.status} ${(dry.stderr || '').slice(0, 150)}`);
+    const nop = cli(['--reseed', '--preset', 'rake5-open-2.5bb-9max', '--from', D3, '--frozen-from', F6, '--rename', 'UTG=LJ', '--dir', dirOf('fz-cli2'), '--dry']);
+    check('CLI: --frozen-from without --frozen-preset is refused with exit 1', nop.status === 1 && /needs --frozen-preset/.test(nop.stderr));
+    const wk = cli(['--reseed', '--preset', 'rake5-open-2.5bb-9max', '--from', D3, '--frozen-from', FW, '--frozen-preset', 'rake5-open-2.5bb', '--rename', 'UTG=LJ', '--dir', dirOf('fz-cli3'), '--dry']);
+    check('CLI: a source of the wrong key is refused with exit 1', wk.status === 1 && /expected 6max-2aff7447f57e/.test(wk.stderr));
+
+    // later rounds keep the frozen groups frozen with the balanced estimator (six-seat tree, one group measured, one frozen)
+    {
+      const ZP = SPOT, ZK = KEY;
+      const dz = dirOf('fz-six-damp'); fill(dz, ['t1'], 20);
+      await run(dz, { version: null, round: 0 }, { terminals: termsOf(['t1']) });
+      const srcZ = { 'SRP UTG vs BB': { ...mk('SRP UTG vs BB', 1.0) } };
+      const FZ = writeTable(dirOf('fz-src-z'), K6, 9, srcZ, { estimator: BALSPEC });
+      const ro = await runReseed({ spot: ZP, from: dz, dir: dirOf('fz-z'), iterations: ITER, early: [gB], frozen: { file: FZ, expectKey: K6, rename: { from: 'UTG', to: 'CO' } } });
+      const z1 = RZ.loadDampedTable(ZK, { dir: dirOf('fz-z') }), frozenBefore = JSON.stringify(z1.groups['SRP CO vs BB']), earlyBefore = JSON.stringify(z1.groups[gB]);
+      fill(dirOf('fz-z'), ['t1'], 4, 0.5, '2026-12-03T00:00:00Z');
+      const rd = await runDamp({ spot: ZP, spotKey: ZK, terminals: termsOf(['t1'], 0.5), flops: BOARDS, parent: { version: z1.version, round: z1.damped.round }, dir: dirOf('fz-z'), iterations: ITER, estimator: 'balanced' });
+      const z2 = RZ.loadDampedTable(ZK, { dir: dirOf('fz-z') });
+      check('damped round with the balanced estimator after a frozen reseed: saved as the next round, the frozen group is byte-identical', rd.round === ro.round + 1 && z2.damped.round === rd.round && JSON.stringify(z2.groups['SRP CO vs BB']) === frozenBefore);
+      check('damped round: the measured group does move (the round was not a no-op)', JSON.stringify(z2.groups[gB]) !== earlyBefore);
+    }
+  }
+
   check('S2: still no new file in the engine cache folder after everything', newTestFiles(cacheBefore).length === 0);
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   fs.rmSync(TMP, { recursive: true, force: true });

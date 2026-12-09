@@ -17,6 +17,10 @@
 //       new seed for the balanced estimator: the newest damped table in <dir> (made with the default estimator), corrected per
 //       class with the balanced estimator from the samples in <dir> (lib/realization.js rebalanceDamped), saved as round N
 //       (default: next round) under <target>. Nothing in <dir> changes. --dry: names the file it would write, no solve.
+//   ... --reseed ... --frozen-from <six-seat damped file> --frozen-preset <six-seat preset> --rename UTG=LJ
+//       nine seats: the groups outside the preset's group list (the late seats) are replaced by the renamed groups of the six-seat
+//       table, as they are (same estimator required, no second estimator pass). The file must sit in <dir>/<spotKey>/damped/ of the
+//       preset's six-seat spot. The table records parent, estimator, iterations and the frozen source (key, round, version, sha1).
 //
 // Estimator: --estimator balanced (or "estimator" in the preset, or in the plan: calibrate-sixmax.js writes it there) builds T_k
 // with the balanced estimator of lib/realization-balanced.js; the damped file records it ("estimator" field, absent for the default).
@@ -254,7 +258,41 @@ function singleRound(key, dir) {
   if (!hashes.size) throw refuse(`--from ${dir} has no samples of spot ${key}`);
 }
 
-// Reseed: o { spot, from (dir with the damped table and its samples), dir (target), round, iterations, estimator, dry }.
+// Frozen late-seat groups for a nine-seat reseed: the renamed groups of a damped table of the six-seat spot, taken as they are.
+// frozen { file, expectKey (spot key of the six-seat table), rename: { from, to } }. Refuses a missing file, a file that is not
+// a damped table of expectKey (the key is the folder name <dir>/<key>/damped/rNN.json), another estimator, or no groups.
+function readFrozen(frozen, estimator) {
+  if (!frozen.file || !frozen.expectKey || !frozen.rename) throw refuse('--frozen-from needs --frozen-preset (the six-seat spot) and --rename FROM=TO');
+  const file = path.resolve(frozen.file);
+  const src = readDampedFile(file);
+  const spotKey = sourceSpotKey(file);
+  if (spotKey !== frozen.expectKey) throw refuse(`the frozen source ${file} is for spot ${spotKey || '(unknown: its folder is not <dir>/<spotKey>/damped)'}, expected ${frozen.expectKey}`);
+  if (!B.sameEstimator(src.d.estimator, estimator)) throw refuse(`the frozen source uses ${B.describe(estimatorOf(src.d.estimator))}, the reseed ${B.describe(estimator)}: groups of two estimators cannot be mixed`);
+  const groups = seedTableGroups(src.d.groups, frozen.rename, []);
+  if (!Object.keys(groups).length) throw refuse(`the frozen source ${file} has no groups`);
+  const version = `damped-r${two(src.d.round)}-${src.sha1.slice(0, 12)}`;
+  const source = { file, sha1: src.sha1, spotKey, round: src.d.round === undefined ? null : src.d.round, version, rename: frozen.rename, groups: Object.keys(groups) };
+  return { groups, source };
+}
+
+// Table groups of a reseed with frozen late seats: the early groups (from the reseed) and the frozen groups, nothing else.
+// Refuses when an early group is missing from the reseed, a frozen group is also early, or a reseed group is neither.
+function withFrozenGroups(reseeded, early, frozen) {
+  const missing = early.filter((g) => !reseeded[g]);
+  if (missing.length) throw refuse(`early groups missing from the reseeded table: ${missing.join(', ')}`);
+  const both = Object.keys(frozen).filter((g) => early.includes(g));
+  if (both.length) throw refuse(`groups both early (measured) and frozen: ${both.join(', ')}`);
+  const stray = Object.keys(reseeded).filter((g) => !early.includes(g) && !frozen[g]);
+  if (stray.length) throw refuse(`groups of the parent table that are neither early nor in the frozen source: ${stray.join(', ')}`);
+  const out = {};
+  for (const g of early) out[g] = reseeded[g];
+  for (const [g, v] of Object.entries(frozen)) out[g] = JSON.parse(JSON.stringify(v));
+  return out;
+}
+
+// Reseed: o { spot, from (dir with the damped table and its samples), dir (target), round, iterations, estimator, dry,
+// early (group names, with frozen), frozen { file, expectKey, rename } }. With frozen, the groups outside o.early are
+// replaced by the renamed groups of the frozen table (see readFrozen) and the table records where they came from.
 async function runReseed(o) {
   const estimator = estimatorOf(o.estimator || B.NAME);
   if (!o.from) throw refuse('--reseed needs --from <dir>');
@@ -269,12 +307,20 @@ async function runReseed(o) {
   const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(round)}.json`);
   if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
   singleRound(key, from);
+  if (o.frozen && !(o.early && o.early.length)) throw refuse("--frozen-from needs the early groups (the preset's group list)");
+  const frozen = o.frozen ? readFrozen(o.frozen, estimator) : null;
   if (o.dry) { console.log(`reseed ${key}: would write ${target} (from ${prev.version}, ${B.describe(estimator)}); nothing solved or written`); return { round, file: target, dry: true }; }
-  const D = RZ.rebalanceDamped(key, prev, { ...sp.rz, dir: from, estimator });
+  let D = RZ.rebalanceDamped(key, prev, { ...sp.rz, dir: from, estimator });
+  if (frozen) {
+    const groups = withFrozenGroups(D.groups, o.early, frozen.groups);
+    const known = treeGroupNames(sp.P), unknown = Object.keys(groups).filter((g) => !known.has(g));
+    if (unknown.length) throw refuse(`not groups of the ${key} tree: ${unknown.join(', ')}`);
+    D = { ...D, groups, counts: Object.fromEntries(Object.entries(groups).map(([n, g]) => [n, g.n])) };
+  }
   const T = RZ.buildGroupTable(key, { ...sp.rz, dir: from, estimator });
   if (!T) throw refuse(`no samples for spot ${key} in ${from}`);
   const rfi = { measured: await rfiFrom(sp, RZ.dampGroupTables(D, T, 1), 'measured'), damped: await rfiFrom(sp, { ...D, info: 'reseeded (not saved yet)' }, 'damped') };
-  const file = RZ.saveDampedTable(key, { round, alpha: D.alpha, parent: prev.version, coverage: null, rfi, groups: D.groups, estimator, iterations: sp.iterations }, { dir: o.dir });
+  const file = RZ.saveDampedTable(key, { round, alpha: D.alpha, parent: prev.version, coverage: null, rfi, groups: D.groups, estimator, iterations: sp.iterations, ...(frozen ? { source: { frozen: frozen.source, early: o.early } } : {}) }, { dir: o.dir });
   report(convergenceLine(key, round, D.alpha, null, rfi, null, `reseed of ${prev.version}, ${B.describe(estimator)}`), [['measured (samples laid over the seed)', rfi.measured], ['reseeded', rfi.damped]]);
   return { round, file, rfi };
 }
@@ -312,8 +358,17 @@ async function main() {
     if (!presets[name]) throw refuse(`unknown preset ${name}`);
     const pr = presets[name];
     if (all('from').length > 1) throw refuse(`--reseed takes one --from folder (a single round), got ${all('from').length}`);
+    const frozenFile = arg('frozen-from');
+    let frozen;
+    if (frozenFile) {
+      const fp = arg('frozen-preset'), fpr = presets[fp];
+      if (!fpr) throw refuse(`--frozen-from needs --frozen-preset <six-seat preset>, got ${fp}`);
+      const rn = arg('rename');
+      frozen = { file: String(frozenFile), expectKey: six.spotKey(six.normalizeParams(fpr.spot || {})), rename: rn && rn !== true ? parseRename(rn) : null };
+    }
     return runReseed({ ...common, spot: pr.spot || {}, from: arg('from'), round: arg('round') ? Number(arg('round')) : undefined, iterations: common.iterations || pr.iterations,
-      estimator: estimatorArg || pr.estimator, dry: !!arg('dry', false) });
+      estimator: estimatorArg || pr.estimator, dry: !!arg('dry', false),
+      ...(frozen ? { frozen, early: String(pr.group || '').split(',').map((g) => g.trim()).filter(Boolean) } : {}) });
   }
   const planFile = arg('plan');
   if (!planFile || planFile === true) throw refuse('give --plan plan.json or --seed');
