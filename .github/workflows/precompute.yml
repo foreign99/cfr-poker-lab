@@ -46,6 +46,7 @@ on:
           - rake5-open-3bb
           - rake5-open-2bb-3bet
           - rake5-open-2.5bb-3bet
+          - rake5-open-2.5bb-3bet-all
           - rake5-open-3bb-3bet
           - smoke
         default: hu-100bb-srp
@@ -89,6 +90,10 @@ on:
         default: false
       alpha:
         description: "With damp: blend weight of this round (damp-table.js --alpha). Empty: the tool's default, 0.5"
+        type: string
+        default: ""
+      floor:
+        description: "sixmax-calibration: weight of the hand classes outside a range in the flop solves, so they are measured every round (calibrate-sixmax.js --floor). Empty: no floor"
         type: string
         default: ""
       publish:
@@ -136,7 +141,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
@@ -152,6 +157,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           START: ${{ inputs.start }}
           DAMP: ${{ inputs.damp }}
+          FLOOR: ${{ inputs.floor }}
         # Writes count and matrix to $GITHUB_OUTPUT and the plan files to work/ (the shards' artifact).
         run: |
           if [ "$EVENT" != pull_request ] && [ "$DAMP" = true ]; then
@@ -163,9 +169,9 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             node tools/precompute-plan.js --work work --smoke --force
           elif [ "$FORCE" = true ]; then
-            node tools/precompute-plan.js --work work --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}" --force
+            node tools/precompute-plan.js --work work --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}" ${FLOOR:+--floor "$FLOOR"} --force
           else
-            node tools/precompute-plan.js --work work --base "$RUNNER_TEMP/base" --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}"
+            node tools/precompute-plan.js --work work --base "$RUNNER_TEMP/base" --job "$JOB" --preset "$PRESET" --flops "$FLOPS" --limit "$LIMIT" --shards "$SHARDS" --start "${START:-flat}" ${FLOOR:+--floor "$FLOOR"}
           fi
       - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.count != '0'

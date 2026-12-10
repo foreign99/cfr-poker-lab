@@ -92,6 +92,21 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- re-measurement with a floor weight: all groups of the three-bet data set (same spot key, so it continues that chain) ----
+{
+  const name = 'rake5-open-2.5bb-3bet-all', p = calPresets[name], b = calPresets['rake5-open-2.5bb-3bet'];
+  const PUB = ['SRP BTN vs BB', 'SRP CO vs BB', 'SRP HJ vs BB', 'SRP UTG vs BB', 'SRP BB vs SB', 'SRP BTN vs SB', 'SRP CO vs SB', 'SRP UTG vs SB', 'SRP HJ vs SB', 'SRP BTN vs HJ', '3BP BB vs SB', '3BP BTN vs BB'];
+  check(`${name}: exists`, !!p);
+  if (p) {
+    check(`${name}: spot, estimator and iterations as rake5-open-2.5bb-3bet (key 6max-e27f07e6d613)`, JSON.stringify(p.spot) === JSON.stringify(b.spot) && p.estimator === b.estimator && p.iterations === b.iterations
+      && T6.spotKey(T6.normalizeParams(p.spot)) === '6max-e27f07e6d613');
+    const groups = String(p.group).split(',').map((g) => g.trim());
+    const want = new Set([...PUB, ...String(b.group).split(',').map((g) => g.trim())]);
+    check(`${name}: the 12 frozen and the 18 measured groups, each once`, groups.length === 30 && new Set(groups).size === 30 && groups.every((g) => want.has(g)) && want.size === 30, `${groups.length} groups`);
+    check(`${name}: no floor in the preset (the workflow input sets it)`, p.floor === undefined);
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {
