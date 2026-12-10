@@ -165,21 +165,24 @@ function startProcess(P, mode, onProgress) {
         }
       } else if (m.type === 'done') {
         done = true;
-        resolve({ stats: m.stats, info, query, kill });
+        resolve({ stats: m.stats, info, query, exportChunks, kill });
       } else if (m.type === 'error') {
         // load: the WebAssembly build could not start (browser only); the caller may use postflop-js instead.
         fail(Object.assign(new Error(m.error), m.load ? { wasmLoad: true } : {}));
         kill();
       }
     }
-    function query(pathArr) {
+    function request(msg) {
       if (dead) return Promise.reject(dead);
       return new Promise((res, rej) => {
         const id = nextId++;
         pending.set(id, { resolve: res, reject: rej });
-        ch.send({ id, path: pathArr });
+        ch.send({ id, ...msg });
       });
     }
+    const query = (pathArr) => request({ path: pathArr });
+    // The solved game as OGTO chunks (rs/src/export.rs); native process only.
+    const exportChunks = (opts) => request({ export: opts || {} });
     function kill() {
       if (!dead) dead = new Error('solve was disposed');
       ch.kill();
@@ -267,6 +270,7 @@ async function solve(params, onProgress) {
     root: 'r',
     getNode,
     dispose() { disposed = true; cache.clear(); proc.kill(); },
+    exportChunks(opts) { return disposed ? Promise.reject(new Error('solve was disposed')) : proc.exportChunks(opts); },
     stats: finishStats(proc.stats, t0),
     params: P,
   };

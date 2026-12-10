@@ -6,9 +6,10 @@
 //   mode "stats": the process exits after "done".
 //   mode "full": the process then reads queries {"id":n,"path":[...]} and answers
 //   {"id":n,"node":{...}} or {"id":n,"error":"..."} until stdin closes.
+//   An export query {"id":n,"export":{...}} is answered with {"id":n,"node":{OGTO chunks, see src/export.rs}}.
 //   Errors before "done": {"type":"error","error":"..."} and exit code 1.
 
-use postflop_engine::{build, parse_query, Built};
+use postflop_engine::{build, parse_request, Built, Request};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::sync::OnceLock;
@@ -132,14 +133,14 @@ fn main() {
         if line.trim().is_empty() {
             continue;
         }
-        let (id, path) = match parse_query(&line) {
-            Ok(q) => q,
+        let (id, res) = match parse_request(&line) {
+            Ok(Request::Node(id, path)) => (id, std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solve.node(&path)))),
+            Ok(Request::Export(id, opts)) => (id, std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solve.export(&opts)))),
             Err(answer) => {
                 emit(&answer);
                 continue;
             }
         };
-        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solve.node(&path)));
         match res {
             Ok(Ok(node)) => emit(&json!({ "id": id, "node": node })),
             Ok(Err(e)) => emit(&json!({ "id": id, "error": e })),

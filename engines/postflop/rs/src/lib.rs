@@ -9,6 +9,7 @@
 use postflop_solver::*;
 use serde_json::{json, Value};
 
+pub mod export;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
@@ -219,6 +220,7 @@ pub struct Solve {
     mem_raw: u64,
     t_start: f64,
     build_ms: f64,
+    expl_pct: Option<f64>,
 }
 
 /// Builds the tree from the config and allocates its memory. `t_start`: clock value when the config arrived.
@@ -322,6 +324,7 @@ pub fn build(cfg: &Value, threads: usize, t_start: f64, now_ms: &dyn Fn() -> f64
     Ok(Built::Ready(Solve {
         game, cfg: cfg.clone(), scale, with_equity, threads, combos, compress, mem_use, mem_raw, t_start,
         build_ms: now_ms() - t_start,
+        expl_pct: None,
     }))
 }
 
@@ -377,6 +380,7 @@ impl Solve {
             }
         }
         finalize(game);
+        self.expl_pct = expl_pct;
         let solve_ms = (now_ms() - t_solve) as u64;
 
         // root values
@@ -426,6 +430,31 @@ impl Solve {
     pub fn node(&mut self, path: &[usize]) -> Result<Value, String> {
         node_info(&mut self.game, path, self.scale, self.with_equity)
     }
+
+    /// The solved game as OGTO chunks (see export.rs), after `run`. `opts`: {steps, pruneBelow, turnLineMinReach}.
+    pub fn export(&mut self, opts: &Value) -> Result<Value, String> {
+        let expl = self.expl_pct.ok_or("export before the solve finished")?;
+        let opt = export::ExportOptions::from_json(opts)?;
+        let mut v = export::export(&mut self.game, expl, self.compress, &opt)?;
+        v["scale"] = json!(self.scale);
+        v["exploitabilityPctPot"] = rnd(expl, 4);
+        Ok(v)
+    }
+}
+
+/// A query line: a node {"id":n,"path":[...]} or an export {"id":n,"export":{...}}.
+pub enum Request {
+    Node(Value, Vec<usize>),
+    Export(Value, Value),
+}
+
+/// Parses a query line into a request, or gives the error answer.
+pub fn parse_request(line: &str) -> Result<Request, Value> {
+    let q: Value = serde_json::from_str(line).map_err(|e| json!({ "id": null, "error": format!("bad query: {e}") }))?;
+    if q["export"].is_object() {
+        return Ok(Request::Export(q["id"].clone(), q["export"].clone()));
+    }
+    Ok(Request::Node(q["id"].clone(), path_of(&q["path"])))
 }
 
 /// Parses a node query line {"id":n,"path":[...]}: (id, path), or the error answer.
