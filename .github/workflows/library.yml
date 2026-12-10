@@ -1,0 +1,216 @@
+name: Library
+
+# Solved flop library for GTO Libre (tools/library.js), on GitHub-hosted runners.
+#   plan    reads the spec (library/specs/<spec>.json) and writes the shard matrix
+#   build   builds the native Rust engine once
+#   shard   one runner per shard, round robin over the spec's jobs; each flop is packed and checked against the solver
+#           before it is kept; finished flops are uploaded even when the shard fails or runs out of time
+#   merge   joins the shards, verifies every pack again from the files, writes manifest.json (artifact library-<spec>)
+#   release only for a tag that ends in "-release": a new release "library-<version>" (never the release "data")
+# Start a run by pushing a tag: library-run/<spec>/<n> (artifacts only) or library-run/<spec>/<n>-release.
+# workflow_dispatch works once this file is on the default branch.
+on:
+  push:
+    tags: ['library-run/**']
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: Spec name in library/specs (without .json)
+        type: string
+        default: pilot-1
+      release:
+        description: Also publish a release library-<version>
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SHARDS: 20
+  THREADS: 4
+  BUDGET_MIN: 320
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      spec: ${{ steps.spec.outputs.spec }}
+      release: ${{ steps.spec.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Spec from the tag or the input
+        id: spec
+        env:
+          REF: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          IN_SPEC: ${{ inputs.spec }}
+          IN_RELEASE: ${{ inputs.release }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            spec=$(echo "$REF" | cut -d/ -f2)
+            case "$REF" in *-release) release=true ;; *) release=false ;; esac
+          else
+            spec="$IN_SPEC"; release="$IN_RELEASE"
+          fi
+          case "$spec" in (*[!a-z0-9.-]*|'') echo "bad spec name: $spec" >&2; exit 1 ;; esac
+          test -f "library/specs/$spec.json"
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      - name: Plan
+        id: plan
+        run: node tools/library.js plan --spec "library/specs/${{ steps.spec.outputs.spec }}.json" --shards "$SHARDS"
+
+  build:
+    name: Build engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust (stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engines/postflop/rs
+      - name: Build and test
+        run: |
+          cargo build --release --locked --manifest-path engines/postflop/rs/Cargo.toml
+          cargo test --release --locked --lib --manifest-path engines/postflop/rs/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-engine
+          path: engines/postflop/rs/target/release/postflop-engine
+          if-no-files-found: error
+          retention-days: 1
+
+  shard:
+    name: Shard ${{ matrix.name }}
+    needs: [plan, build]
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-engine
+          path: ${{ runner.temp }}/bin
+      - name: Unit tests
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+        run: |
+          chmod +x "$POSTFLOP_BIN"
+          node tools/library.test.js
+      - name: Solve
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+          SHARD: ${{ matrix.shard }}
+          SPEC: ${{ needs.plan.outputs.spec }}
+        run: |
+          nproc; free -m
+          node tools/library.js solve --spec "library/specs/$SPEC.json" --out out --shard "$SHARD" \
+            --threads "$THREADS" --budgetMin "$BUDGET_MIN" --minFreeGB 4
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: library-shard-${{ matrix.name }}
+          path: out
+          if-no-files-found: warn
+          retention-days: 7
+
+  merge:
+    name: Merge and verify
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: library-shard-*
+          path: shards
+      - name: Merge and verify
+        env:
+          SPEC: ${{ needs.plan.outputs.spec }}
+        run: |
+          mkdir -p shards
+          node tools/library.js merge --spec "library/specs/$SPEC.json" --out library-out shards/*/
+      - name: Pack
+        if: always()
+        env:
+          SPEC: ${{ needs.plan.outputs.spec }}
+        run: |
+          mkdir -p dist
+          test -d library-out/files && tar -cf "dist/library-$SPEC.tar" -C library-out files manifest.json LEDGER.csv
+          cp library-out/manifest.json library-out/LEDGER.csv dist/ || true
+          (cd dist && sha256sum * > SHA256SUMS) || true
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: library-${{ needs.plan.outputs.spec }}
+          path: |
+            dist
+            library-out/meta
+            library-out/samples
+            library-out/failed
+          if-no-files-found: warn
+          retention-days: 30
+
+  release:
+    name: Release library-<version>
+    needs: [plan, merge]
+    if: ${{ !cancelled() && needs.merge.result == 'success' && needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-${{ needs.plan.outputs.spec }}
+          path: art
+      - name: Create the release (new tag only; never the release "data")
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SPEC: ${{ needs.plan.outputs.spec }}
+        run: |
+          version=$(node -p "require('./library/specs/$SPEC.json').version")
+          tag="library-$version"
+          if [ "$tag" = data ] || gh release view "$tag" > /dev/null 2>&1; then echo "release $tag exists: not replaced" >&2; exit 1; fi
+          gh release create "$tag" --title "Solved flop library $version" --notes "Spec library/specs/$SPEC.json at $GITHUB_SHA. See manifest.json." \
+            --prerelease --latest=false --target "$GITHUB_SHA" art/dist/*
