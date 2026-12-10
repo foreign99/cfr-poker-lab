@@ -87,6 +87,10 @@ on:
         description: "sixmax-calibration (start calibrated): blend this round into the damped table of the spot (tools/damp-table.js)"
         type: boolean
         default: false
+      alpha:
+        description: "With damp: blend weight of this round (damp-table.js --alpha). Empty: the tool's default, 0.5"
+        type: string
+        default: ""
       publish:
         description: Replace the assets of the release "data"
         type: boolean
@@ -296,7 +300,9 @@ jobs:
           path: work
       - name: Damp the realization table
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
-        run: node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples
+        env:
+          ALPHA: ${{ inputs.alpha }}
+        run: node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples ${ALPHA:+--alpha "$ALPHA"}
       - name: Pack the data
         run: |
           mkdir -p data/reports data/realization-samples dist
