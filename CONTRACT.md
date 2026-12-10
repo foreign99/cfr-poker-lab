@@ -328,7 +328,9 @@ the release assets and starts the Pages build).
   a floored class with weight w (its R is a per-class ratio, so w does not change it) and leaves it out of the group average.
   The plan file records the floor and the shards use the plan's value. Without the option (the default) no sample has the
   field and every table, plan and workflow command is byte-identical to before. `rake5-open-2.5bb-3bet-all` lists all 30
-  groups of data set `threebet-v1` for rounds with a floor.
+  groups of data set `threebet-v1` for rounds with a floor. `damp-table.js --fresh-out-of-range` (workflow input `fresh`,
+  plan with a floor only) is for the first floored round: classes outside that round's ranges take the measured value
+  instead of a blend with the old value they kept since they left the range.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release

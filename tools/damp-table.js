@@ -10,6 +10,7 @@
 //       from D_k, same iterations as the plan) and saves the table. Refuses (exit 1, nothing written) when fewer than
 //       minCoverage of the planned terminal x flop samples exist with the round's ranges, or when the newest damped
 //       table in --dir is not the table the plan's preflop solve used.
+//       --fresh-out-of-range (plan with a floor only): classes outside this round's ranges take the measured value, no blend.
 //   node tools/damp-table.js --seed --preset <name> --from <dirA> --from <dirB> ... --round N --dir <target> [--alpha 0.5]
 //       first damped table from earlier sample folders (oldest first): D = T_A, then blended with T_B, ...
 //       Written under <target>/<spotKey>/damped/rN.json.
@@ -39,6 +40,7 @@ const path = require('path');
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const B = require('../lib/realization-balanced');
+const { className } = require('../lib/equity');
 const { assertFullSolve } = require('./full-solve');
 
 const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
@@ -110,6 +112,26 @@ function report(line, rows) {
   }
 }
 
+// --fresh-out-of-range (only with a plan that has a floor): the classes outside this round's range of each measured group and seat
+// take the round's measured value without a blend (lib/realization.js dampGroupTables o.fresh). For the first round with a floor:
+// such a class still holds the value of the last round it was in range. Returns { fresh: { [group]: { [pos]: [classes] } }, count }.
+function freshOutOfRange(terminals, floor) {
+  if (!(floor > 0)) throw refuse('--fresh-out-of-range needs a plan with a floor (calibrate-sixmax.js --floor): without it those classes are not measured');
+  const fresh = {};
+  let count = 0;
+  for (const t of Object.values(terminals)) {
+    if (!t.group || !t.flop) continue;
+    for (const pos of [t.flop.oop, t.flop.ip]) {
+      const r = t.flop.ranges[pos] || {};
+      const out = [];
+      for (let c = 0; c < 169; c++) if (!(r[className(c)] > 0)) out.push(c);
+      (fresh[t.group] = fresh[t.group] || {})[pos] = out;
+      count += out.length;
+    }
+  }
+  return { fresh, count };
+}
+
 // After a round. o: { spot, spotKey, terminals: { [terminalKey]: { flop: { ranges } } }, flops, parent: { version, round },
 // dir, alpha, minCoverage, iterations }. Returns { round, file, rfi, coverage, converged }.
 async function runDamp(o) {
@@ -134,14 +156,16 @@ async function runDamp(o) {
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
   const incomparable = iterationsMismatch(prev, sp.iterations);
   const used = prev ? alpha : 1; // first damped round: nothing to blend with
-  const D = prev ? RZ.dampGroupTables(prev, T, alpha) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)), ...(estimator ? { estimator } : {}) };
+  const fresh = o.freshOutOfRange ? freshOutOfRange(o.terminals, o.floor) : null;
+  const D = prev ? RZ.dampGroupTables(prev, T, alpha, fresh ? { fresh: fresh.fresh } : {}) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)), ...(estimator ? { estimator } : {}) };
   // Measured = T_k laid over the previous damped table, so groups and classes this round did not solve keep their
   // damped values instead of falling back to flat (that would bias the measured gap). First round: T_k alone.
   const overD = prev ? RZ.dampGroupTables(prev, T, 1) : T;
   const rfi = { measured: await rfiFrom(sp, overD, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
   const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator, iterations: sp.iterations }, { dir });
   const prevRfi = prev && prev.damped.rfi && prev.damped.rfi.damped;
-  const line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test', incomparable);
+  let line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test', incomparable);
+  if (fresh) line += ` | fresh out of range: ${fresh.count} classes in ${Object.keys(fresh.fresh).length} groups`;
   report(line, [['measured', rfi.measured], ['damped', rfi.damped], ...(prevRfi ? [['previous damped', prevRfi]] : [])]);
   return { round, file, rfi, coverage: cov.coverage, converged: !incomparable && !!prevRfi && maxDiff(rfi.damped, prevRfi) < STEP_LIMIT && maxDiff(rfi.measured, prevRfi) < MEASURED_LIMIT };
 }
@@ -292,9 +316,10 @@ async function main() {
   if (!planFile || planFile === true) throw refuse('give --plan plan.json or --seed');
   const plan = JSON.parse(fs.readFileSync(String(planFile), 'utf8'));
   return runDamp({ ...common, spot: plan.spot, spotKey: plan.spotKey, terminals: plan.terminals, flops: plan.flops, parent: plan.table,
-    minCoverage: arg('minCoverage'), iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg) });
+    minCoverage: arg('minCoverage'), iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg),
+    ...(arg('fresh-out-of-range') ? { freshOutOfRange: true, floor: plan.floor || 0 } : {}) });
 }
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, runReseed, runSeedTable, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, runReseed, runSeedTable, coverageOf, convergenceLine, freshOutOfRange, STEP_LIMIT, MEASURED_LIMIT };

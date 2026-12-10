@@ -96,6 +96,10 @@ on:
         description: "sixmax-calibration: weight of the hand classes outside a range in the flop solves, so they are measured every round (calibrate-sixmax.js --floor). Empty: no floor"
         type: string
         default: ""
+      fresh:
+        description: "With damp and a floor, first floored round only: classes outside this round's ranges take the measured value, no blend (damp-table.js --fresh-out-of-range)"
+        type: boolean
+        default: false
       publish:
         description: Replace the assets of the release "data"
         type: boolean
@@ -308,7 +312,8 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
         env:
           ALPHA: ${{ inputs.alpha }}
-        run: node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples ${ALPHA:+--alpha "$ALPHA"}
+          FRESH: ${{ inputs.fresh && 'yes' || '' }}
+        run: node tools/damp-table.js --plan work/t1/plan.json --dir data/realization-samples ${ALPHA:+--alpha "$ALPHA"} ${FRESH:+--fresh-out-of-range}
       - name: Pack the data
         run: |
           mkdir -p data/reports data/realization-samples dist
