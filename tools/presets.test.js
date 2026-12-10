@@ -62,7 +62,7 @@ for (const [name, p] of Object.entries(calPresets)) {
 const EARLY_9 = ['UTG', 'UTG+1', 'UTG+2'];
 for (const [name, p] of Object.entries(calPresets)) {
   const P = T6.normalizeParams(p.spot);
-  if (P.seats !== 9 || !p.group) continue;
+  if (P.seats !== 9 || !p.group || p.spot.calSet) continue; // a calSet preset measures the other groups (block below)
   const listed = p.group.split(',').map((g) => g.trim());
   const treeGroups = new Set(T6.buildTree(P).nodes.filter((n) => n.group).map((n) => n.group));
   const notEarly = listed.filter((g) => !g.split(' ').some((t) => EARLY_9.includes(t)));
@@ -91,6 +91,29 @@ for (const [name, p] of Object.entries(calPresets)) {
   check('rake5-open-2.5bb-9max: estimator balanced, 3000 iterations', p.estimator === 'balanced' && p.iterations === 3000);
   check('rake5-open-2.5bb-9max: maxSeconds 5400 survives the engine clamp (about 63 min per 3000 iterations on a runner)', p.spot.maxSeconds === 5400 && T6.normalizeParams(p.spot).maxSeconds === 5400);
   check('maxSeconds is not part of the spot key', T6.spotKey(T6.normalizeParams({ ...p.spot, maxSeconds: 1800 })) === key);
+}
+
+// ---- nine-seat three-bet data set (calSet threebet-v1): same game and settings as rake5-open-2.5bb-9max, its own spot key, and
+// only groups the converged nine-seat table (r06: the 27 early groups of the preset plus 12 frozen six-seat groups) lacks. ----
+{
+  const p = calPresets['rake5-open-2.5bb-9max-3bet'], b = calPresets['rake5-open-2.5bb-9max'];
+  const FROZEN_12 = ['SRP LJ vs BB', 'SRP LJ vs SB', 'SRP HJ vs BB', 'SRP HJ vs SB', 'SRP CO vs BB', 'SRP CO vs SB', 'SRP BTN vs BB', 'SRP BTN vs SB', 'SRP BTN vs HJ', 'SRP BB vs SB', '3BP BB vs SB', '3BP BTN vs BB'];
+  if (!p) check('rake5-open-2.5bb-9max-3bet: exists', false);
+  else {
+    const { calSet, ...plain } = p.spot;
+    check('rake5-open-2.5bb-9max-3bet: calSet threebet-v1, spot otherwise equal to rake5-open-2.5bb-9max', calSet === 'threebet-v1' && JSON.stringify(plain) === JSON.stringify(b.spot));
+    const key = T6.spotKey(T6.normalizeParams(p.spot));
+    check('rake5-open-2.5bb-9max-3bet: spot key 9max-d51d2c9d2ee8, and 9max-3b2085064396 without calSet', key === '9max-d51d2c9d2ee8' && T6.spotKey(T6.normalizeParams(plain)) === '9max-3b2085064396', key);
+    check('rake5-open-2.5bb-9max-3bet: estimator and iterations as rake5-open-2.5bb-9max', p.estimator === b.estimator && p.iterations === b.iterations);
+    const groups = String(p.group).split(',').map((g) => g.trim());
+    const pub = [...b.group.split(','), ...FROZEN_12];
+    const tree = new Set(T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group).map((n) => n.group));
+    check('rake5-open-2.5bb-9max-3bet: 33 groups, no duplicate, every one a group of the tree', groups.length === 33 && new Set(groups).size === 33 && groups.every((g) => tree.has(g)), groups.filter((g) => !tree.has(g)).join(', '));
+    check('rake5-open-2.5bb-9max-3bet: no group of the r06 table (they stay frozen)', !groups.some((g) => pub.includes(g)), groups.filter((g) => pub.includes(g)).join(', '));
+    const all = [...tree].filter((g) => /^(SRP|3BP) /.test(g));
+    const covered = new Set([...groups, ...pub]);
+    check('rake5-open-2.5bb-9max-3bet: r06 plus measured groups cover every heads-up SRP and 3BP group', all.every((g) => covered.has(g)) && covered.size === groups.length + pub.length, all.filter((g) => !covered.has(g)).join(', '));
+  }
 }
 
 // ---- 6-max terminals in the game tree (no solve) ----

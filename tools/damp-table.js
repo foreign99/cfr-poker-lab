@@ -34,6 +34,11 @@
 //       listed, with the rename's seat replaced by that seat. Refuses a resulting key that is not a group of the preset's
 //       tree, a collision of two keys, a missing source group, and an existing target file. One solve (--iterations or the
 //       preset's) gives both RFI rows. Stores `source` { file, sha1, spotKey, round, rename, copies } in the file.
+//   ... --seed-table <dir>/<spotKey>/damped/rNN.json --preset <name with a calSet> --round 1 --dir <target> [--threads n]
+//       first damped table of a calSet spot: the given damped table of the same spot without calSet, copied group for group
+//       (frozen), one preflop solve at the preset's iterations for both rfi rows. Refuses a file of another spot, another
+//       estimator or iteration count, preset groups the file already has, --rename and --copy. Stores `source` (file, sha1,
+//       spot key, round, version, calSet, frozen and measured groups), the estimator and the iterations.
 //
 // First damped round of a spot with no earlier damped table (plan mode): there is nothing to blend with, so D_1 = T_1
 // (alpha 1 is stored in the file). Seeds are the way to start with a blend of two rounds.
@@ -67,11 +72,12 @@ function spotParams(spot, iterations) {
 // RFI of a 1000-iteration (or as given) preflop solve that uses the given table. Never reads or writes the engine's
 // solve cache: T_k has the same version as the plain folder table built from the same files, so a shared key could
 // return the solve of another table.
-async function rfiFrom(sp, table, tag) {
+// threads: solve threads (engine default when not given).
+async function rfiFrom(sp, table, tag, threads) {
   const counts = table.counts || Object.fromEntries(Object.entries(table.groups).map(([g, x]) => [g, x.n]));
   const t = { ...table, counts, info: table.info || tag, version: table.version || `${tag}-${require('crypto').createHash('sha1').update(JSON.stringify(table.groups)).digest('hex').slice(0, 12)}` };
   const solveSpot = { ...sp.spot, iterations: sp.iterations, realization: 'calibrated' };
-  const sol = assertFullSolve(await six.solve(solveSpot, () => {}, { table: t, noCache: true }), solveSpot, `damp preflop solve (${tag})`);
+  const sol = assertFullSolve(await six.solve(solveSpot, () => {}, { table: t, noCache: true, ...(threads ? { threads } : {}) }), solveSpot, `damp preflop solve (${tag})`);
   return six.rfi(sol);
 }
 
@@ -244,6 +250,44 @@ async function runSeedTable(o) {
   return { round: o.round, file: saved, rfi, groups: Object.keys(groups) };
 }
 
+// ---- seed of a calSet spot from a damped table of the same game ----
+// The calSet spot (tree.js normalizeParams) is the same game as the spot without calSet, so its first damped table can be that
+// spot's damped table as it is. Groups the preset measures must not be in it: they would be blended, not started fresh, and the
+// groups the preset does not list are never planned, so they stay byte-identical in every later round (frozen).
+// o { file, spot (with calSet), groups (the preset's measured groups), round, dir, iterations, estimator, threads }.
+async function runSeedCalSet(o) {
+  if (!Number.isInteger(o.round) || o.round < 1) throw refuse('--seed-table needs --round N');
+  if (!o.spot || !o.spot.calSet) throw refuse('this seed is for a preset whose spot has a calSet (a separate data set of the same game)');
+  const sp = spotParams(o.spot, o.iterations || 1000);
+  const key = six.spotKey(sp.P);
+  const { calSet, ...plain } = o.spot;
+  const srcKey = six.spotKey(six.normalizeParams(plain));
+  const file = path.resolve(String(o.file));
+  if (path.basename(path.dirname(file)) !== 'damped' || sourceSpotKey(file) !== srcKey) throw refuse(`the seed file must be <dir>/${srcKey}/damped/rNN.json (the preset's spot without calSet), got ${file}`);
+  const { d, sha1 } = readDampedFile(file);
+  if (!Object.keys(d.groups).length) throw refuse(`${file} has no groups`);
+  const estimator = estimatorOf(o.estimator);
+  if (!B.sameEstimator(d.estimator, estimator)) throw refuse(`the seed file uses the ${B.describe(estimatorOf(d.estimator))} estimator, the preset ${B.describe(estimator)}`);
+  if (d.iterations !== sp.iterations) throw refuse(`the seed file's rfi rows were solved at ${d.iterations} iterations, the preset uses ${sp.iterations}`);
+  const measured = o.groups || [];
+  if (!measured.length) throw refuse('the preset lists no groups to measure');
+  const overlap = measured.filter((g) => d.groups[g]);
+  if (overlap.length) throw refuse(`groups the preset measures are already in the seed (they would be blended, not frozen): ${overlap.join(', ')}`);
+  const known = treeGroupNames(sp.P), unknown = [...Object.keys(d.groups), ...measured].filter((g) => !known.has(g));
+  if (unknown.length) throw refuse(`not groups of the ${key} tree: ${unknown.join(', ')}`);
+  const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(o.round)}.json`);
+  if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
+  const version = `damped-r${two(d.round)}-${sha1.slice(0, 12)}`;
+  const row = await rfiFrom(sp, { key, alpha: d.alpha, groups: d.groups, ...(estimator ? { estimator } : {}) }, 'seed', o.threads);
+  const rfi = { measured: row, damped: row };
+  const source = { file: path.basename(file), sha1, spotKey: srcKey, round: d.round, version, calSet, frozen: Object.keys(d.groups), measured,
+    sourceRfiDamped: d.rfi ? d.rfi.damped : null };
+  const saved = RZ.saveDampedTable(key, { round: o.round, alpha: d.alpha, parent: version, coverage: null, rfi, groups: d.groups, estimator, iterations: sp.iterations, source }, { dir: o.dir });
+  report(convergenceLine(key, o.round, d.alpha, null, rfi, null, `seed from ${version} (${srcKey}): ${Object.keys(d.groups).length} frozen groups, ${measured.length} to measure`),
+    [['seed (measured = damped)', row], ...(d.rfi && d.rfi.damped ? [['source damped', d.rfi.damped]] : [])]);
+  return { round: o.round, file: saved, rfi, key, srcKey, version };
+}
+
 // --from must hold one round's samples: samples with different ranges hashes per terminal (older and newer rounds mixed) would be
 // pooled by the correction. Refuses when a terminal has samples with more than one ranges hash.
 function singleRound(key, dir) {
@@ -341,6 +385,13 @@ async function main() {
     const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
     if (!presets[name]) throw refuse(`unknown preset ${name}`);
     const rn = arg('rename');
+    const pr = presets[name];
+    if (pr.spot && pr.spot.calSet) {
+      if (rn || all('copy').length) throw refuse('a calSet seed copies the table as it is: --rename and --copy are not allowed');
+      const est = arg('estimator') === true ? undefined : arg('estimator');
+      return runSeedCalSet({ ...common, file: String(arg('seed-table')), spot: pr.spot, groups: String(pr.group || '').split(',').map((g) => g.trim()).filter(Boolean),
+        round: Number(arg('round')), iterations: common.iterations || pr.iterations, estimator: est || pr.estimator, threads: arg('threads') ? Number(arg('threads')) : undefined });
+    }
     return runSeedTable({ ...common, file: String(arg('seed-table')), spot: presets[name].spot || {}, rename: rn && rn !== true ? parseRename(rn) : null,
       copies: all('copy').map(parseCopy), round: Number(arg('round')), iterations: common.iterations || presets[name].iterations });
   }
@@ -379,4 +430,4 @@ async function main() {
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, runSeedTable, runReseed, rfiFrom, seedTableGroups, coverageOf, convergenceLine, maxDiff, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, runSeedTable, runSeedCalSet, runReseed, rfiFrom, seedTableGroups, coverageOf, convergenceLine, maxDiff, STEP_LIMIT, MEASURED_LIMIT };

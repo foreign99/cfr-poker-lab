@@ -24,6 +24,7 @@
 //          (tools/damp-table.js runDamp, alpha default 0.5) so the next preflop solve and the final solve use it. Needs --start calibrated
 //          for rounds that continue a loop. Not with --plan or --jobs (the workflow runs tools/damp-table.js after the merge).
 // Rake: --rakePct 5 --rakeCapBb 3 (part of the spot, so a raked spot has its own samples). Preflop and postflop solves both use it.
+// --calSet <name> (or spot.calSet in a preset): a separate data set of the same game, with its own spot key, samples and damped tables.
 // --estimator balanced: build the group tables from the samples with the balanced estimator (lib/realization-balanced.js: hit and miss
 //          flops reweighted per hand, then smoothed across neighbouring hands). Also a preset field. The plan records it and
 //          tools/damp-table.js uses it (and refuses to blend with a damped table made by another estimator). Default: the plain estimator.
@@ -68,7 +69,7 @@ const PRESET = (() => {
 // Flag value, else preset value, else default.
 const opt = (name, def) => arg(name, PRESET[name] !== undefined ? PRESET[name] : def);
 
-const SPOT_KEYS = ['seats', 'stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop', 'rakePct', 'rakeCapBb'];
+const SPOT_KEYS = ['seats', 'stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rIp', 'rOop', 'rakePct', 'rakeCapBb', 'calSet'];
 const spot = { ...(PRESET.spot || {}) };
 for (const k of SPOT_KEYS) if (arg(k) !== undefined) spot[k] = arg(k);
 // --group on the command line replaces the preset's groups (and its --groups count).

@@ -72,6 +72,12 @@
       "iterations": 3000,
       "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "seats": 9, "maxSeconds": 5400 }, "group": "SRP UTG vs BB,SRP UTG+1 vs BB,SRP UTG+2 vs BB,SRP UTG vs SB,SRP UTG+1 vs SB,SRP UTG+2 vs SB,SRP BTN vs UTG,SRP BTN vs UTG+1,SRP BTN vs UTG+2,SRP CO vs UTG,SRP CO vs UTG+1,SRP CO vs UTG+2,SRP HJ vs UTG,SRP HJ vs UTG+1,SRP HJ vs UTG+2,SRP LJ vs UTG,SRP LJ vs UTG+1,SRP LJ vs UTG+2,SRP UTG+1 vs UTG,SRP UTG+2 vs UTG,SRP UTG+2 vs UTG+1,3BP BTN vs UTG,3BP BTN vs UTG+1,3BP BTN vs UTG+2,3BP CO vs UTG,3BP CO vs UTG+1,3BP CO vs UTG+2"
     },
+    "rake5-open-2.5bb-9max-3bet": {
+      "title": "9-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb, data set threebet-v1: the 28 three-bet pot and 5 cold-call groups the nine-seat table (r06) lacks; its 39 groups are frozen",
+      "estimator": "balanced",
+      "iterations": 3000,
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "seats": 9, "maxSeconds": 5400, "calSet": "threebet-v1" }, "group": "3BP BTN vs CO,SRP BTN vs LJ,3BP BTN vs SB,SRP BTN vs CO,3BP BTN vs HJ,3BP CO vs BB,3BP CO vs HJ,3BP CO vs SB,SRP CO vs HJ,SRP CO vs LJ,3BP CO vs LJ,3BP BTN vs LJ,3BP HJ vs LJ,3BP HJ vs SB,3BP HJ vs BB,SRP HJ vs LJ,3BP HJ vs UTG+2,3BP LJ vs UTG+2,3BP LJ vs BB,3BP LJ vs UTG+1,3BP HJ vs UTG+1,3BP LJ vs SB,3BP UTG+2 vs UTG+1,3BP HJ vs UTG,3BP LJ vs UTG,3BP UTG+2 vs UTG,3BP UTG+2 vs BB,3BP UTG+1 vs UTG,3BP UTG+1 vs BB,3BP UTG+1 vs SB,3BP UTG+2 vs SB,3BP UTG vs SB,3BP UTG vs BB"
+    },
     "rake5-open-3bb": {
       "title": "6-max cash 100bb, open 3bb (SB 3.5bb), rake 5% capped at 3bb: the 8 groups with most reach",
       "estimator": "balanced", "iterations": 3000,

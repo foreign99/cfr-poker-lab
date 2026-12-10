@@ -20,6 +20,7 @@ function checkSeats(v) {
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (x) => String(r2(x));
+const CAL_SET = /^[a-z0-9][a-z0-9-]{0,31}$/;
 // Longest preflop solve in seconds. A nine-seat solve takes about 2.5 h at 10,000 iterations and 5 h at 20,000 on a
 // 4-thread PC. maxSeconds is not part of the spot key or the cache key, so the cap changes no key.
 const MAX_SECONDS = 43200;
@@ -55,6 +56,15 @@ function normalizeParams(raw = {}) {
     iterations: Math.round(num(raw.iterations, 10, 20000, 1000)),
     maxSeconds: num(raw.maxSeconds, 5, MAX_SECONDS, 240),
   };
+  // calSet: name of a separate set of calibration data for the same game. It changes only the spot key (so its samples and
+  // damped tables live in their own folder), never the tree or the payoffs. Absent or empty = no set: P has no calSet key,
+  // so the spot key, the solve cache key and every existing folder stay as they were. A malformed name throws instead of
+  // falling back to the plain spot, whose tables it would then read and write.
+  const calSet = raw.calSet === undefined || raw.calSet === null || raw.calSet === '' ? '' : raw.calSet;
+  if (calSet !== '') {
+    if (typeof calSet !== 'string' || !CAL_SET.test(calSet)) throw new Error(`calSet must be 1 to 32 characters a-z, 0-9 and - (starting with a letter or digit), got ${JSON.stringify(raw.calSet)}`);
+    P.calSet = calSet;
+  }
   // 0 = auto: cash-like sizes without ante, MTT-like sizes with a BB ante.
   if (!P.open) P.open = mtt ? 2.1 : 2.5;
   if (!P.sbOpen) P.sbOpen = mtt ? 2.5 : 3.0;
@@ -246,7 +256,8 @@ function terminalName(group, history) {
 // to one spot. Rake changes the payoffs, so it is part of the spot. With no rake the rake params are left out of
 // the hashed list, so the key (and the calibration samples saved under it) is the same as before rake existed.
 // The seat count is added to the hashed list only when it is not 6, with a '9max-' prefix, so six-seat keys and
-// their sample folders are unchanged.
+// their sample folders are unchanged. A calSet (see normalizeParams) is appended last, only when set, so spots without
+// one keep their key; a six-seat spot with a calSet gets the same key as on branch threebet-cal.
 const SPOT_PARAMS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rakePct', 'rakeCapBb'];
 const RAKE_PARAMS = ['rakePct', 'rakeCapBb'];
 function spotKey(raw) {
@@ -255,6 +266,7 @@ function spotKey(raw) {
   const keys = raked ? SPOT_PARAMS : SPOT_PARAMS.filter((k) => !RAKE_PARAMS.includes(k));
   const hashed = keys.map((k) => P[k]);
   if (P.seats !== DEFAULT_SEATS) hashed.push(P.seats);
+  if (P.calSet) hashed.push({ calSet: P.calSet });
   return P.seats + 'max-' + sha1(JSON.stringify(hashed)).slice(0, 12);
 }
 

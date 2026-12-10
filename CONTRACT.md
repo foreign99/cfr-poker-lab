@@ -325,6 +325,16 @@ the release assets and starts the Pages build).
   restarts a nine-seat spot: the preset's planned groups are re-estimated from `--from`, and the groups the nine-seat preset does not plan are
   taken unchanged (seat renamed, including the `<seat>fill` flags) from the six-seat file, so they stay frozen; `source.frozen` records the file,
   its sha1, spot key, round, version, rename and group names.
+- Calibration data sets (`calSet`): a spot may carry `calSet` (1 to 32 characters `a-z`, `0-9`, `-`; a malformed name throws). It
+  changes only the spot key, never the tree, the payoffs or the solve; without it (absent or empty) the key and the solve cache key
+  are exactly as before, so published tables keep their folders. A data set is a second calibration of a published spot that must not
+  touch that spot's damped tables: preset `rake5-open-2.5bb-9max-3bet` (`calSet: 'threebet-v1'`, key `9max-d51d2c9d2ee8`) measures the
+  28 three-bet pot and 5 cold-call groups that the nine-seat table lacks. Its first table is `damp-table.js --seed-table
+  <dir>/9max-3b2085064396/damped/rNN.json --preset rake5-open-2.5bb-9max-3bet --round 1 --dir <target> [--threads n]`: that table with
+  every group copied as it is, one preflop solve at the preset's iterations for both `rfi` rows, and `source` (file, sha1, spot key,
+  round, version, frozen and measured groups) in the file. It refuses a file of another spot, another estimator or iteration count,
+  preset groups the file already has, `--rename` and `--copy`. Groups the preset does not list are never planned, so
+  `dampGroupTables` keeps them byte-identical in every round. The workflow input `alpha` (empty by default) passes `--alpha` to the damp step.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
