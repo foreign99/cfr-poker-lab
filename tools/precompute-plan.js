@@ -10,6 +10,8 @@
 // --start: sixmax-calibration only. flat (default): terminals and ranges from the flat preflop solve, so a second run
 //          of the same input finds nothing missing. calibrated: from the preflop solve with the samples of --base,
 //          so each run is one more calibration round (new ranges, every flop is solved again).
+// --floor <w>: sixmax-calibration only. The flop solves give every class outside a range the weight w (calibrate-sixmax.js
+//          --floor); the plan file records it and the shards take it from there. Not given: no floor, as before.
 // Writes count and matrix to $GITHUB_OUTPUT and a short table to $GITHUB_STEP_SUMMARY when those are set.
 const fs = require('fs');
 const path = require('path');
@@ -31,12 +33,12 @@ function tasks() {
   const start = String(arg('start', 'flat') || 'flat');
   if (!['flat', 'calibrated'].includes(start)) throw new Error('--start must be flat or calibrated');
   return [{ task: 't1', job, preset: String(arg('preset')), flops: String(arg('flops', '25')), limit: String(arg('limit', '0') || '0'),
-    shards: Number(arg('shards', MAX_SHARDS)), start }];
+    shards: Number(arg('shards', MAX_SHARDS)), start, floor: arg('floor') === undefined || arg('floor') === true ? '' : String(arg('floor')) }];
 }
 
 const node = (args) => execFileSync(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit'] });
 
-function plan({ task, job, preset, flops, limit, start }, { work, base, force }) {
+function plan({ task, job, preset, flops, limit, start, floor }, { work, base, force }) {
   const dir = path.join(work, task);
   const file = path.join(dir, 'plan.json');
   fs.mkdirSync(path.join(dir, 'reports'), { recursive: true });
@@ -54,7 +56,7 @@ function plan({ task, job, preset, flops, limit, start }, { work, base, force })
     for (const n of fs.readdirSync(path.join(dir, 'reports'))) if (n !== p.id + '.json') fs.rmSync(path.join(dir, 'reports', n)); // shards need only this one
   } else {
     node([path.join(__dirname, 'calibrate-sixmax.js'), '--preset', preset, '--flops', flops, ...f,
-      ...(start === 'calibrated' ? ['--start', 'calibrated'] : []),
+      ...(start === 'calibrated' ? ['--start', 'calibrated'] : []), ...(floor ? ['--floor', floor] : []),
       '--samples-dir', path.join(base, 'realization-samples'), '--plan', file]);
   }
   return JSON.parse(fs.readFileSync(file, 'utf8'));

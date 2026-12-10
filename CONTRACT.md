@@ -321,6 +321,14 @@ the release assets and starts the Pages build).
   the preset's iterations for both `rfi` rows, and `source` (file, sha1, spot key, round, version, frozen and measured groups)
   in the file. It refuses a file of another spot, another estimator or iteration count, and preset groups the file already
   has. Groups the preset does not list are never planned, so `dampGroupTables` keeps them byte-identical in every round.
+- Floor weight (`calibrate-sixmax.js --floor <w>`, workflow input `floor`, w below 0.05): the flop solves give every hand class
+  outside a player's range the weight w, so the solve returns its EV and the class is measured every round. Without it a
+  class that leaves a range is never measured again and `dampGroupTables` keeps its last value for good. The sample keeps
+  the terminal's own `ranges` (so the ranges hash and the coverage check are unchanged) and records `floor: w`; `poolR` counts
+  a floored class with weight w (its R is a per-class ratio, so w does not change it) and leaves it out of the group average.
+  The plan file records the floor and the shards use the plan's value. Without the option (the default) no sample has the
+  field and every table, plan and workflow command is byte-identical to before. `rake5-open-2.5bb-3bet-all` lists all 30
+  groups of data set `threebet-v1` for rounds with a floor.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
