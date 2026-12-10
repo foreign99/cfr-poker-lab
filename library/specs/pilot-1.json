@@ -1,0 +1,54 @@
+{
+ "schema": "library-spec-v1",
+ "ranges": {
+  "file": "../ranges/six-2.5bb-final.json",
+  "sha256": "03443abbb639f97ea4d29396bef66bd3229b699cf0b709c57a1e5f51bfa5f5c8"
+ },
+ "tree": {
+  "flopBets": "33,75",
+  "flopRaises": "2.5x",
+  "turnBets": "66",
+  "turnRaises": "allin",
+  "riverBets": "75",
+  "riverRaises": "2.5x",
+  "donkBets": "none",
+  "raiseCap": 2,
+  "allinSpr": 1.5,
+  "forceAllinSpr": 0.15,
+  "mergeThreshold": 0.1
+ },
+ "solve": {
+  "targetExploitability": 0.3,
+  "iterations": 10000,
+  "maxSeconds": 5400,
+  "threads": 4,
+  "rakePct": 5,
+  "rakeCapBb": 3,
+  "maxMemoryMB": 12000
+ },
+ "export": {
+  "steps": 100,
+  "pruneBelow": 0.03,
+  "turnLineMinReach": 0.01,
+  "driftReach": 0.1,
+  "maxDriftReachedPct": 2
+ },
+ "version": "pilot-1",
+ "about": "Phase 0 pilot: five library flops for BTN vs BB (dry high card, paired, monotone, low connected, two-tone broadway) and four held-out flops for the nearest-flop measurement. Not the published library.",
+ "matchups": [
+  "btn-vs-bb"
+ ],
+ "flops": [
+  "Kc9d3h",
+  "KcKd9h",
+  "Qc9c6c",
+  "8c6d4h",
+  "KcJc9d"
+ ],
+ "holdoutFlops": [
+  "Kc8d3h",
+  "8c7d4h",
+  "KcKd3h",
+  "Ac9d3h"
+ ]
+}
