@@ -17,6 +17,10 @@
 //       new seed for the balanced estimator: the newest damped table in <dir> (made with the default estimator), corrected per
 //       class with the balanced estimator from the samples in <dir> (lib/realization.js rebalanceDamped), saved as round N
 //       (default: next round) under <target>. Nothing in <dir> changes. --dry: names the file it would write, no solve.
+//   node tools/damp-table.js --seed-table <dir>/<spotKey>/damped/rNN.json --preset <name> --round 1 --dir <target> [--threads n]
+//       first damped table of a preset whose spot has a calSet: the given damped table of the same spot without calSet, copied
+//       group for group (frozen), with one preflop solve at the preset's iterations for both rfi rows. Refuses a file of another
+//       spot, another estimator or iteration count, and preset groups that the file already has. Stores `source`.
 //
 // Estimator: --estimator balanced (or "estimator" in the preset, or in the plan: calibrate-sixmax.js writes it there) builds T_k
 // with the balanced estimator of lib/realization-balanced.js; the damped file records it ("estimator" field, absent for the default).
@@ -54,11 +58,12 @@ function spotParams(spot, iterations) {
 // RFI of a 1000-iteration (or as given) preflop solve that uses the given table. Never reads or writes the engine's
 // solve cache: T_k has the same version as the plain folder table built from the same files, so a shared key could
 // return the solve of another table.
-async function rfiFrom(sp, table, tag) {
+// threads: solve threads (engine default 4 when not given).
+async function rfiFrom(sp, table, tag, threads) {
   const counts = table.counts || Object.fromEntries(Object.entries(table.groups).map(([g, x]) => [g, x.n]));
   const t = { ...table, counts, info: table.info || tag, version: table.version || `${tag}-${require('crypto').createHash('sha1').update(JSON.stringify(table.groups)).digest('hex').slice(0, 12)}` };
   const solveSpot = { ...sp.spot, iterations: sp.iterations, realization: 'calibrated' };
-  const sol = assertFullSolve(await six.solve(solveSpot, () => {}, { table: t, noCache: true }), solveSpot, `damp preflop solve (${tag})`);
+  const sol = assertFullSolve(await six.solve(solveSpot, () => {}, { table: t, noCache: true, ...(threads ? { threads } : {}) }), solveSpot, `damp preflop solve (${tag})`);
   return six.rfi(sol);
 }
 
@@ -204,6 +209,49 @@ async function runReseed(o) {
   return { round, file, rfi };
 }
 
+// ---- seed of a calSet spot from the published table of the same game ----
+// The calSet spot (tree.js normalizeParams) is the same game as the spot without calSet, so its first damped table can be that
+// spot's damped table as it is. Groups the preset measures must not be in it: they would be blended, not started fresh, and the
+// groups the preset does not list are never planned, so they stay byte-identical in every later round (frozen).
+// o { file, spot (with calSet), groups (the preset's measured groups), round, dir, iterations, estimator, threads }.
+const sha1Of = (text) => require('crypto').createHash('sha1').update(text).digest('hex');
+async function runSeedTable(o) {
+  if (!Number.isInteger(o.round) || o.round < 1) throw refuse('--seed-table needs --round N');
+  if (!o.spot || !o.spot.calSet) throw refuse('--seed-table is for a preset whose spot has a calSet (a separate data set of the same game)');
+  const sp = spotParams(o.spot, o.iterations || 1000);
+  const key = six.spotKey(sp.P);
+  const { calSet, ...plain } = o.spot;
+  const srcKey = six.spotKey(six.normalizeParams(plain));
+  const file = path.resolve(String(o.file));
+  const folder = path.basename(path.dirname(path.dirname(file)));
+  if (path.basename(path.dirname(file)) !== 'damped' || folder !== srcKey) throw refuse(`the seed file must be <dir>/${srcKey}/damped/rNN.json (the preset's spot without calSet), got ${file}`);
+  let text, d;
+  try { text = fs.readFileSync(file, 'utf8'); d = JSON.parse(text); } catch (e) { throw refuse(`cannot read ${file}: ${e.message}`); }
+  if (!d || d.group !== 'damped table' || !d.groups || !Object.keys(d.groups).length) throw refuse(`${file} is not a damped table file with groups`);
+  const estimator = estimatorOf(o.estimator);
+  if (!B.sameEstimator(d.estimator, estimator)) throw refuse(`the seed file uses the ${B.describe(estimatorOf(d.estimator))} estimator, the preset ${B.describe(estimator)}`);
+  if (d.iterations !== sp.iterations) throw refuse(`the seed file's rfi rows were solved at ${d.iterations} iterations, the preset uses ${sp.iterations}`);
+  const measured = o.groups || [];
+  if (!measured.length) throw refuse('the preset lists no groups to measure');
+  const overlap = measured.filter((g) => d.groups[g]);
+  if (overlap.length) throw refuse(`groups the preset measures are already in the seed (they would be blended, not frozen): ${overlap.join(', ')}`);
+  const known = new Set(require('../engines/sixmax-preflop/tree').buildTree(sp.P).nodes.filter((n) => n.group).map((n) => n.group));
+  const unknown = [...Object.keys(d.groups), ...measured].filter((g) => !known.has(g));
+  if (unknown.length) throw refuse(`not groups of the ${key} tree: ${unknown.join(', ')}`);
+  const target = path.join(RZ.spotDir(key, { dir: o.dir }), 'damped', `r${two(o.round)}.json`);
+  if (fs.existsSync(target)) throw refuse(`${target} exists: damped tables are never overwritten`);
+  const sha1 = sha1Of(text);
+  const version = `damped-r${two(d.round)}-${sha1.slice(0, 12)}`;
+  const row = await rfiFrom(sp, { key, alpha: d.alpha, groups: d.groups, ...(estimator ? { estimator } : {}) }, 'seed', o.threads);
+  const rfi = { measured: row, damped: row };
+  const source = { file: path.basename(file), sha1, spotKey: srcKey, round: d.round, version, calSet, frozen: Object.keys(d.groups), measured,
+    sourceRfiDamped: d.rfi ? d.rfi.damped : null };
+  const saved = RZ.saveDampedTable(key, { round: o.round, alpha: d.alpha, parent: version, coverage: null, rfi, groups: d.groups, estimator, iterations: sp.iterations, source }, { dir: o.dir });
+  report(convergenceLine(key, o.round, d.alpha, null, rfi, null, `seed from ${version} (${srcKey}): ${Object.keys(d.groups).length} frozen groups, ${measured.length} to measure`),
+    [['seed (measured = damped)', row], ...(d.rfi && d.rfi.damped ? [['source damped', d.rfi.damped]] : [])]);
+  return { round: o.round, file: saved, rfi, key, srcKey, version };
+}
+
 // The estimator of a plan round: the flag if given, else the plan's (calibrate-sixmax.js records it). A mismatch with the
 // newest damped table is refused by runDamp.
 const planEstimator = (plan, flag) => (flag !== undefined ? flag : plan.estimator);
@@ -216,6 +264,14 @@ async function main() {
   if (!dir || dir === true) throw refuse('--dir <samples dir> is required');
   const common = { dir: path.resolve(String(dir)), alpha: arg('alpha'), iterations: arg('iterations') ? Number(arg('iterations')) : undefined };
   const estimatorArg = arg('estimator') === true ? undefined : arg('estimator');
+  if (arg('seed-table')) {
+    const name = arg('preset');
+    const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
+    if (!presets[name]) throw refuse(`unknown preset ${name}`);
+    const pr = presets[name];
+    return runSeedTable({ ...common, file: arg('seed-table'), spot: pr.spot || {}, groups: String(pr.group || '').split(',').map((g) => g.trim()).filter(Boolean),
+      round: Number(arg('round')), iterations: common.iterations || pr.iterations, estimator: estimatorArg || pr.estimator, threads: arg('threads') ? Number(arg('threads')) : undefined });
+  }
   if (arg('seed')) {
     const name = arg('preset');
     const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
@@ -241,4 +297,4 @@ async function main() {
 
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(e.refusal ? `damp-table: refused: ${e.message}` : e); process.exit(1); });
 
-module.exports = { runDamp, runSeed, runReseed, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };
+module.exports = { runDamp, runSeed, runReseed, runSeedTable, coverageOf, convergenceLine, STEP_LIMIT, MEASURED_LIMIT };

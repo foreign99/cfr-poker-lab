@@ -71,6 +71,24 @@
       "estimator": "balanced", "iterations": 3000,
       "spot": { "stack": 100, "open": 3, "sbOpen": 3.5, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900 }, "group": "SRP BB vs SB,SRP BTN vs BB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,3BP BTN vs SB,3BP BB vs SB,3BP BTN vs BB"
     },
+    "rake5-open-2.5bb-3bet": {
+      "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb, data set threebet-v1: the 13 three-bet pot and 5 cold-call groups the published table (r09) lacks; its 12 groups are frozen",
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "threebet-v1" },
+      "group": "3BP BTN vs CO,3BP BTN vs HJ,3BP BTN vs SB,3BP CO vs HJ,3BP CO vs BB,3BP CO vs SB,3BP CO vs UTG,3BP HJ vs UTG,3BP BTN vs UTG,3BP HJ vs SB,3BP HJ vs BB,3BP UTG vs SB,3BP UTG vs BB,SRP BTN vs CO,SRP BTN vs UTG,SRP CO vs HJ,SRP CO vs UTG,SRP HJ vs UTG"
+    },
+    "rake5-open-2bb-3bet": {
+      "title": "6-max cash 100bb, open 2bb (SB 2.5bb), rake 5% capped at 3bb, data set threebet-v1: the 13 three-bet pot and 6 cold-call groups the published table (r10) lacks; its 11 groups are frozen",
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 2, "sbOpen": 2.5, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "threebet-v1" },
+      "group": "3BP BTN vs CO,3BP BTN vs HJ,3BP BTN vs SB,3BP CO vs HJ,3BP CO vs BB,3BP CO vs SB,3BP CO vs UTG,3BP HJ vs UTG,3BP BTN vs UTG,3BP HJ vs SB,3BP HJ vs BB,3BP UTG vs SB,3BP UTG vs BB,SRP BTN vs CO,SRP BTN vs HJ,SRP BTN vs UTG,SRP CO vs HJ,SRP CO vs UTG,SRP HJ vs UTG"
+    },
+    "rake5-open-3bb-3bet": {
+      "title": "6-max cash 100bb, open 3bb (SB 3.5bb), rake 5% capped at 3bb, data set threebet-v1: the 11 three-bet pot and 6 cold-call groups the published table (r06) lacks; its 13 groups are frozen",
+      "estimator": "balanced", "iterations": 3000,
+      "spot": { "stack": 100, "open": 3, "sbOpen": 3.5, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "threebet-v1" },
+      "group": "3BP BTN vs HJ,3BP CO vs HJ,3BP CO vs BB,3BP CO vs SB,3BP CO vs UTG,3BP HJ vs UTG,3BP BTN vs UTG,3BP HJ vs SB,3BP HJ vs BB,3BP UTG vs SB,3BP UTG vs BB,SRP BTN vs CO,SRP BTN vs HJ,SRP BTN vs UTG,SRP CO vs HJ,SRP CO vs UTG,SRP HJ vs UTG"
+    },
     "smoke": {
       "title": "Smoke test: 6-max cash 100bb, the 4-bet pot group with most reach, short preflop solve",
       "spot": { "stack": 100 }, "group": "4BP BTN vs SB", "iterations": 200, "target": 5, "maxSeconds": 60, "maxExpl": 100

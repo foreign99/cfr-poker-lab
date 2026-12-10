@@ -9,6 +9,7 @@ const POST = [2, 3, 4, 5, 0, 1];
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (x) => String(r2(x));
+const CAL_SET = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 function normalizeParams(raw = {}) {
   const num = (v, lo, hi, def) => {
@@ -40,6 +41,15 @@ function normalizeParams(raw = {}) {
     iterations: Math.round(num(raw.iterations, 10, 20000, 1000)),
     maxSeconds: num(raw.maxSeconds, 5, 1800, 240),
   };
+  // calSet: name of a separate set of calibration data for the same game. It changes only the spot key (so its samples and
+  // damped tables live in their own folder), never the tree or the payoffs. Absent or empty = no set: P has no calSet key,
+  // so the spot key, the solve cache key and every existing folder stay as they were. A malformed name throws instead of
+  // falling back to the plain spot, whose tables it would then read and write.
+  const calSet = raw.calSet === undefined || raw.calSet === null || raw.calSet === '' ? '' : raw.calSet;
+  if (calSet !== '') {
+    if (typeof calSet !== 'string' || !CAL_SET.test(calSet)) throw new Error(`calSet must be 1 to 32 characters a-z, 0-9 and - (starting with a letter or digit), got ${JSON.stringify(raw.calSet)}`);
+    P.calSet = calSet;
+  }
   // 0 = auto: cash-like sizes without ante, MTT-like sizes with a BB ante.
   if (!P.open) P.open = mtt ? 2.1 : 2.5;
   if (!P.sbOpen) P.sbOpen = mtt ? 2.5 : 3.0;
@@ -228,13 +238,16 @@ function terminalName(group, history) {
 // Spot key: the params that define the tree and its payoffs (not R, iterations or time). Realization samples belong
 // to one spot. Rake changes the payoffs, so it is part of the spot. With no rake the rake params are left out of
 // the hashed list, so the key (and the calibration samples saved under it) is the same as before rake existed.
+// A calSet (see normalizeParams) is appended to the hashed list only when set, so spots without one keep their key.
 const SPOT_PARAMS = ['stack', 'ante', 'open', 'sbOpen', 'threeBetIP', 'threeBetOOP', 'squeezeAdd', 'fourBet', 'coldCalls', 'sbLimp', 'maxPlayers', 'rakePct', 'rakeCapBb'];
 const RAKE_PARAMS = ['rakePct', 'rakeCapBb'];
 function spotKey(raw) {
   const P = normalizeParams(raw);
   const raked = RAKE_PARAMS.some((k) => P[k] > 0);
   const keys = raked ? SPOT_PARAMS : SPOT_PARAMS.filter((k) => !RAKE_PARAMS.includes(k));
-  return '6max-' + sha1(JSON.stringify(keys.map((k) => P[k]))).slice(0, 12);
+  const values = keys.map((k) => P[k]);
+  if (P.calSet) values.push({ calSet: P.calSet });
+  return '6max-' + sha1(JSON.stringify(values)).slice(0, 12);
 }
 
 module.exports = { POS, POST, POT_TYPES, normalizeParams, buildTree, groupKey, terminalName, spotKey };

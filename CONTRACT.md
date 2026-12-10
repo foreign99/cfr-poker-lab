@@ -311,6 +311,16 @@ the release assets and starts the Pages build).
   The three six-player `rake5-open-*` presets set `estimator: balanced`, `iterations: 3000` and a preflop `maxSeconds` of 900 in `spot`
   (not part of the spot key), so the plan, the shards and the damp step agree. Damped files store `iterations`; a round whose
   iterations differ from its parent's is saved but prints "not comparable" instead of a verdict and is never "converged".
+- Calibration data sets (`calSet`): a 6-max spot may carry `calSet` (1 to 32 characters `a-z`, `0-9`, `-`; a malformed name
+  throws). It changes only the spot key, never the tree, the payoffs or the solve; without it (absent or empty) the key and
+  the solve cache key are exactly as before, so published tables keep their folders. A data set is a second calibration of a
+  published spot that must not touch that spot's damped tables: the presets `rake5-open-2bb-3bet`, `rake5-open-2.5bb-3bet` and
+  `rake5-open-3bb-3bet` (`calSet: 'threebet-v1'`) measure the three-bet pot and cold-call groups the published tables lack.
+  Their first table is `damp-table.js --seed-table <dir>/<spotKey>/damped/rNN.json --preset <p> --round 1 --dir <target>
+  [--threads n]`: the published table of the same spot without `calSet`, every group copied as it is, one preflop solve at
+  the preset's iterations for both `rfi` rows, and `source` (file, sha1, spot key, round, version, frozen and measured groups)
+  in the file. It refuses a file of another spot, another estimator or iteration count, and preset groups the file already
+  has. Groups the preset does not list are never planned, so `dampGroupTables` keeps them byte-identical in every round.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release

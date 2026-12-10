@@ -58,6 +58,8 @@ jobs:
         run: node engines/sixmax-preflop/test.js
       - name: 6-max preflop rake
         run: node engines/sixmax-preflop/test-rake.js
+      - name: 6-max preflop calibration data sets
+        run: node engines/sixmax-preflop/test-calset.js
       - name: Postflop (JS)
         run: node engines/postflop-js/test.js
 

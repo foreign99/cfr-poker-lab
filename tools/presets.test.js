@@ -65,6 +65,33 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- the three-bet data set (calSet threebet-v1): same game and settings as the published preset, its own spot key, and only
+// groups the published table lacks (those would be blended instead of frozen). The published groups are the ones of the final
+// damped tables (2bb r10, 2.5bb r09, 3bb r06; results/final3/manifest.json). ----
+{
+  const SRP_ALL = ['SRP BTN vs BB', 'SRP CO vs BB', 'SRP HJ vs BB', 'SRP UTG vs BB', 'SRP BB vs SB', 'SRP BTN vs SB', 'SRP CO vs SB', 'SRP UTG vs SB', 'SRP HJ vs SB'];
+  const PUBLISHED = {
+    'rake5-open-2bb': { key: '6max-599a8e5128d0', newKey: '6max-3d257f66a2cd', groups: [...SRP_ALL, '3BP BB vs SB', '3BP BTN vs BB'] },
+    'rake5-open-2.5bb': { key: '6max-2aff7447f57e', newKey: '6max-e27f07e6d613', groups: [...SRP_ALL, 'SRP BTN vs HJ', '3BP BB vs SB', '3BP BTN vs BB'] },
+    'rake5-open-3bb': { key: '6max-5e3d3527a840', newKey: '6max-40b5972996dc', groups: [...SRP_ALL, '3BP BTN vs CO', '3BP BTN vs BB', '3BP BB vs SB', '3BP BTN vs SB'] },
+  };
+  for (const [base, pub] of Object.entries(PUBLISHED)) {
+    const name = `${base}-3bet`, p = calPresets[name], b = calPresets[base];
+    if (!p) { check(`${name}: exists`, false); continue; }
+    const { calSet, ...plain } = p.spot;
+    check(`${name}: calSet threebet-v1, spot otherwise equal to ${base}`, calSet === 'threebet-v1' && JSON.stringify(plain) === JSON.stringify(b.spot));
+    check(`${name}: spot key ${pub.newKey}, and ${pub.key} without calSet`, T6.spotKey(T6.normalizeParams(p.spot)) === pub.newKey && T6.spotKey(T6.normalizeParams(plain)) === pub.key, T6.spotKey(T6.normalizeParams(p.spot)));
+    check(`${name}: estimator and iterations as ${base}`, p.estimator === b.estimator && p.iterations === b.iterations);
+    const groups = String(p.group).split(',').map((g) => g.trim());
+    const tree = new Set(T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group).map((n) => n.group));
+    check(`${name}: every group is a group of the tree`, groups.every((g) => tree.has(g)), groups.filter((g) => !tree.has(g)).join(', '));
+    check(`${name}: no group of the published table (they stay frozen)`, !groups.some((g) => pub.groups.includes(g)), groups.filter((g) => pub.groups.includes(g)).join(', '));
+    const all = [...tree].filter((g) => /^(SRP|3BP) /.test(g));
+    const covered = new Set([...groups, ...pub.groups]);
+    check(`${name}: published plus measured groups cover every heads-up SRP and 3BP group`, all.every((g) => covered.has(g)) && covered.size === groups.length + pub.groups.length, all.filter((g) => !covered.has(g)).join(', '));
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {

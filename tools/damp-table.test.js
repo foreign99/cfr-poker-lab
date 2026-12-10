@@ -10,7 +10,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'damp-tool-'));
 const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const { className } = require('../lib/equity');
-const { runDamp, runSeed, runReseed, convergenceLine } = require('./damp-table');
+const { runDamp, runSeed, runReseed, runSeedTable, convergenceLine } = require('./damp-table');
 
 let fails = 0;
 function check(name, ok, info = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); if (!ok) fails++; }
@@ -19,6 +19,7 @@ const close = (a, b) => Math.abs(a - b) < 1e-3;
 const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB'];
 const row2 = (v) => Object.fromEntries(SEATS.map((x) => [x, v]));
 const sameRfi = (a, b) => SEATS.every((s) => a[s] === b[s]);
+const RZ_IDX_AA = (() => { for (let i = 0; i < 169; i++) if (className(i) === 'AA') return i; return -1; })();
 
 const SPOT = { stack: 100 }, ITER = 20;
 const KEY = six.spotKey(six.normalizeParams(SPOT));
@@ -257,6 +258,53 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
     const r = cli(seedExisting);
     check('CLI refusal (seed target exists): exit 1 and the file is untouched', r.status === 1 && /refused/.test(r.stderr) && fs.readFileSync(ex, 'utf8') === 'keep', `exit ${r.status}`);
   }
+  // ---- seed of a calSet spot from a table of the same game (--seed-table), and frozen groups through later rounds ----
+  {
+    const SPOT3 = { stack: 100, calSet: 'test-set' };
+    const KEY3 = six.spotKey(six.normalizeParams(SPOT3));
+    check('seed-table: the calSet spot has its own key', KEY3 !== KEY && /^6max-[0-9a-f]{12}$/.test(KEY3), KEY3);
+    const src = dirOf('seed-src');
+    const base = load(dirOf('a'));
+    const srcFile = RZ.saveDampedTable(KEY, { round: 2, alpha: 0.5, parent: 'damped-r01-x', coverage: 1, rfi: { measured: row2(20), damped: row2(21) }, groups: base.groups, iterations: ITER }, { dir: src });
+    const srcText = fs.readFileSync(srcFile, 'utf8');
+    const seedT = dirOf('seed-t');
+    const seed = (extra = {}) => runSeedTable({ file: srcFile, spot: SPOT3, groups: ['SRP HJ vs BB'], round: 1, dir: seedT, iterations: ITER, ...extra });
+    check('seed-table: refuses a spot without calSet', await rejects(() => seed({ spot: SPOT }), /calSet/));
+    check('seed-table: refuses measured groups that the file has', await rejects(() => seed({ groups: ['SRP CO vs BB', 'SRP HJ vs BB'] }), /already in the seed.*SRP CO vs BB/));
+    check('seed-table: refuses another iteration count', await rejects(() => seed({ iterations: ITER + 10 }), /solved at 20 iterations/));
+    check('seed-table: refuses another estimator', await rejects(() => seed({ estimator: 'balanced' }), /estimator/));
+    check('seed-table: refuses a group that is not in the tree', await rejects(() => seed({ groups: ['SRP XX vs BB'] }), /not groups of/));
+    const wrong = RZ.saveDampedTable(six.spotKey(six.normalizeParams({ stack: 90 })), { round: 1, groups: base.groups, iterations: ITER }, { dir: dirOf('seed-wrong') });
+    check('seed-table: refuses a file of another spot', await rejects(() => seed({ file: wrong }), /must be <dir>\/6max-/));
+    check('seed-table: refusals wrote nothing', !fs.existsSync(seedT));
+    const s = await seed();
+    const t3 = RZ.loadDampedTable(KEY3, { dir: seedT });
+    const raw3 = JSON.parse(fs.readFileSync(s.file, 'utf8'));
+    check('seed-table: saved as r01 of the calSet spot with every group byte-identical', s.round === 1 && t3.damped.round === 1 && JSON.stringify(raw3.groups) === JSON.stringify(base.groups));
+    check('seed-table: source records file sha1, spot, round, version, frozen and measured groups', raw3.source && raw3.source.spotKey === KEY && raw3.source.round === 2
+      && raw3.source.sha1 === require('crypto').createHash('sha1').update(srcText).digest('hex') && raw3.source.version === `damped-r02-${raw3.source.sha1.slice(0, 12)}`
+      && raw3.source.frozen.join() === Object.keys(base.groups).join() && raw3.source.measured.join() === 'SRP HJ vs BB' && raw3.parent === raw3.source.version && raw3.iterations === ITER);
+    check('seed-table: one solve for both rows, equal to a solve with the source table (same game)', sameRfi(raw3.rfi.measured, raw3.rfi.damped) && sameRfi(raw3.rfi.damped, await solveRfi(base)));
+    check('seed-table: the source file is unchanged', fs.readFileSync(srcFile, 'utf8') === srcText);
+    check('seed-table: refuses an existing target', await rejects(() => seed(), /never overwritten/));
+    // Rounds 2 and 3 measure only 'SRP HJ vs BB' (terminal tH, IP HJ): the seed's groups stay byte-identical.
+    const rangesH = (aa = 1) => ({ HJ: { AA: aa, KK: 1 }, BB: { AA: aa, KK: 1 } });
+    const putH = (evAA, aa = 1, createdAt = '2026-12-03T00:00:00Z') => { for (const b of BOARDS) RZ.saveSample(KEY3, { terminalKey: 'tH', board: b, pot: 10, rangesHash: RZ.rangesHash(rangesH(aa)), ranges: rangesH(aa), createdAt,
+      solver: { iterations: 100, exploitabilityPctPot: 0.5 }, ev: { HJ: { AhAd: evAA }, BB: {} }, eq: { HJ: { AhAd: 0.8 }, BB: {} }, group: 'SRP HJ vs BB', oop: 'BB', ip: 'HJ' }, { dir: seedT }); };
+    const runH = (parent, aa = 1) => runDamp({ spot: SPOT3, spotKey: KEY3, terminals: { tH: { flop: { ranges: rangesH(aa) } } }, flops: BOARDS, parent, dir: seedT, iterations: ITER });
+    putH(4);
+    const h2 = await runH({ version: t3.version, round: 1 });
+    const t32 = RZ.loadDampedTable(KEY3, { dir: seedT });
+    const frozenSame = (t) => Object.keys(base.groups).every((g) => JSON.stringify(t.groups[g]) === JSON.stringify(raw3.groups[g]));
+    check('round 2 after the seed: the new group is taken as measured, the seed groups are byte-identical', h2.round === 2 && !!t32.groups['SRP HJ vs BB'] && frozenSame(t32));
+    putH(12, 0.5, '2026-12-04T00:00:00Z'); // newer: the sample store keeps the newer of two samples of a board
+    const h3 = await runH({ version: t32.version, round: 2 }, 0.5);
+    const t33 = RZ.loadDampedTable(KEY3, { dir: seedT });
+    const a2 = t32.groups['SRP HJ vs BB'].HJ[RZ_IDX_AA], a3 = t33.groups['SRP HJ vs BB'].HJ[RZ_IDX_AA];
+    check('round 3: the new group is blended (it moved), the seed groups are still byte-identical', h3.round === 3 && a3 !== a2 && frozenSame(t33), `R(AA) ${a2} -> ${a3}`);
+    check('the plain spot folder holds no table of the calSet spot', !fs.existsSync(RZ.spotDir(KEY3, { dir: src })) && !fs.existsSync(RZ.spotDir(KEY, { dir: seedT })));
+  }
+
   check('S2: still no new file in the engine cache folder after everything', newTestFiles(cacheBefore).length === 0);
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   fs.rmSync(TMP, { recursive: true, force: true });

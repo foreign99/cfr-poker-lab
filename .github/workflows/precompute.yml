@@ -26,7 +26,7 @@ on:
         options: [flop-report, sixmax-calibration]
         default: flop-report
       preset:
-        description: "Spot (tools/presets.json). flop-report: hu-100bb-srp, cash100-*, mtt40-*, mtt25-*. sixmax-calibration: cash-100bb-top5, mtt-ante1-co-vs-bb, rake5-open-*"
+        description: "Spot (tools/presets.json). flop-report: hu-100bb-srp, cash100-*, mtt40-*, mtt25-*. sixmax-calibration: cash-100bb-top5, mtt-ante1-co-vs-bb, rake5-open-* (rake5-open-*-3bet: data set threebet-v1, seeded with damp-table.js --seed-table)"
         type: choice
         options:
           - hu-100bb-srp
@@ -44,6 +44,9 @@ on:
           - rake5-open-2bb
           - rake5-open-2.5bb
           - rake5-open-3bb
+          - rake5-open-2bb-3bet
+          - rake5-open-2.5bb-3bet
+          - rake5-open-3bb-3bet
           - smoke
         default: hu-100bb-srp
       flops:
