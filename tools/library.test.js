@@ -118,6 +118,9 @@ function writeSpec(name, over = {}) {
   try { L.main(['plan', '--spec', spec, '--shards', '20', '--have', out]); } finally { console.log = log; }
   const plan = JSON.parse(lines[0]);
   check('plan finds nothing missing after the solve', plan.count === 0 && plan.missing === 0);
+  const pf = path.join(tmp, 'plan.json');
+  await quiet(() => L.main(['plan', '--spec', spec, '--shards', '20', '--write', pf]));
+  check('plan file lists the missing job ids', JSON.stringify(JSON.parse(fs.readFileSync(pf, 'utf8')).missingIds) === '["t__Ks8d3c"]');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(fails ? `${fails} FAILED` : 'all passed');

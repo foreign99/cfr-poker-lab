@@ -2,8 +2,8 @@
 // Solved flop library for GTO Libre: plan, solve, pack, verify and merge in one tool.
 //
 //   node tools/library.js ranges --extract <S1 extract.json> --sha256 <hex> --matchups id=terminalKey,... --out <file>
-//   node tools/library.js plan   --spec <spec.json> --shards <n> [--have <dir>]       (prints the shard matrix as JSON)
-//   node tools/library.js solve  --spec <spec.json> --out <dir> [--shard i/n] [--only id,...] [--threads 4]
+//   node tools/library.js plan   --spec <spec.json> --shards <n> [--have <dir>] [--write <plan.json>]  (shard matrix)
+//   node tools/library.js solve  --spec <spec.json> --out <dir> [--jobs <plan.json>] [--shard i/n] [--only id,...] [--threads 4]
 //                                [--minFreeGB 12] [--budgetMin 0] [--allowDirty]
 //   node tools/library.js verify --dir <dir> [--spec <spec.json>]
 //   node tools/library.js merge  --spec <spec.json> --out <dir> <shard dir> ...
@@ -362,6 +362,11 @@ async function runSolve(args) {
   const spec = readSpec(args.spec);
   const ranges = readRanges(spec);
   let list = jobs(spec);
+  if (args.jobs) {
+    // the plan's list of missing jobs: shards split that list, not the whole spec
+    const want = new Set(JSON.parse(fs.readFileSync(args.jobs, 'utf8')).missingIds);
+    list = list.filter((j) => want.has(j.id));
+  }
   if (args.shard) {
     const [i, n] = args.shard.split('/').map(Number);
     if (!(n >= 1 && i >= 0 && i < n)) throw new LibraryError(`bad shard ${args.shard}`);
@@ -419,10 +424,14 @@ function runPlan(args) {
   const all = jobs(spec);
   const missing = all.filter((j) => !(args.have && isDone(args.have, j, inputsHash(spec, ranges, j))));
   const n = Math.max(1, Math.min(args.shards || 20, 20, missing.length));
-  // shards index the full job list (k % n), so a re-run with the same n gives each job the same shard
+  // shards split the missing jobs round robin (solve --jobs <plan file> --shard i/n)
   const include = missing.length ? Array.from({ length: n }, (_, i) => ({ shard: `${i}/${n}`, name: String(i + 1) })) : [];
   const plan = { version: spec.version, specSha256: spec.sha256, jobs: all.length, missing: missing.length, count: include.length, matrix: { include } };
   console.log(JSON.stringify(plan));
+  if (args.write) {
+    fs.mkdirSync(path.dirname(path.resolve(args.write)), { recursive: true });
+    fs.writeFileSync(args.write, JSON.stringify({ ...plan, missingIds: missing.map((j) => j.id) }, null, 1));
+  }
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${include.length}\nmatrix=${JSON.stringify(plan.matrix)}\n`);
   return 0;
 }
@@ -499,7 +508,7 @@ function parseArgs(argv) {
     const name = k.slice(2);
     if (['threads', 'minFreeGB', 'budgetMin', 'shards'].includes(name)) a[name] = Number(v);
     else if (name === 'only') a.only = v.split(',');
-    else if (['spec', 'out', 'dir', 'have', 'shard', 'extract', 'sha256', 'matchups'].includes(name)) a[name] = v;
+    else if (['spec', 'out', 'dir', 'have', 'shard', 'extract', 'sha256', 'matchups', 'jobs', 'write'].includes(name)) a[name] = v;
     else throw new Error('unknown argument ' + k);
     i++;
   }

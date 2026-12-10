@@ -1,7 +1,8 @@
 name: Library
 
 # Solved flop library for GTO Libre (tools/library.js), on GitHub-hosted runners.
-#   plan    reads the spec (library/specs/<spec>.json) and writes the shard matrix
+#   plan    reads the spec (library/specs/<spec>.json) and the newest merged artifact "library-<spec>" of an earlier run
+#           (if any), and shards only the flops that are still missing: a second run of the same spec resumes
 #   build   builds the native Rust engine once
 #   shard   one runner per shard, round robin over the spec's jobs; each flop is packed and checked against the solver
 #           before it is kept; finished flops are uploaded even when the shard fails or runs out of time
@@ -40,6 +41,9 @@ jobs:
     name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     outputs:
       count: ${{ steps.plan.outputs.count }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -70,9 +74,27 @@ jobs:
           test -f "library/specs/$spec.json"
           echo "spec=$spec" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
+      - name: Download the last merged output of this spec
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SPEC: ${{ steps.spec.outputs.spec }}
+        run: |
+          mkdir -p prev
+          id=$(gh api "repos/$GH_REPO/actions/artifacts?name=library-$SPEC&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .id' || true)
+          if [ -n "$id" ]; then
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > prev.zip && unzip -q prev.zip -d prev && echo "resuming from artifact $id"
+          fi
+          mkdir -p prev/library-out
       - name: Plan
         id: plan
-        run: node tools/library.js plan --spec "library/specs/${{ steps.spec.outputs.spec }}.json" --shards "$SHARDS"
+        run: node tools/library.js plan --spec "library/specs/${{ steps.spec.outputs.spec }}.json" --shards "$SHARDS" --have prev/library-out --write prev/plan.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-plan
+          path: prev
+          if-no-files-found: error
+          retention-days: 2
 
   build:
     name: Build engine
@@ -119,6 +141,10 @@ jobs:
         with:
           name: library-engine
           path: ${{ runner.temp }}/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-plan
+          path: ${{ runner.temp }}/plan
       - name: Unit tests
         env:
           POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
@@ -132,7 +158,7 @@ jobs:
           SPEC: ${{ needs.plan.outputs.spec }}
         run: |
           nproc; free -m
-          node tools/library.js solve --spec "library/specs/$SPEC.json" --out out --shard "$SHARD" \
+          node tools/library.js solve --spec "library/specs/$SPEC.json" --out out --jobs "$RUNNER_TEMP/plan/plan.json" --shard "$SHARD" \
             --threads "$THREADS" --budgetMin "$BUDGET_MIN" --minFreeGB 4
       - uses: actions/upload-artifact@v7
         if: always()
@@ -159,12 +185,16 @@ jobs:
         with:
           pattern: library-shard-*
           path: shards
-      - name: Merge and verify
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-plan
+          path: prev
+      - name: Merge and verify (earlier output of this spec first, then the shards)
         env:
           SPEC: ${{ needs.plan.outputs.spec }}
         run: |
-          mkdir -p shards
-          node tools/library.js merge --spec "library/specs/$SPEC.json" --out library-out shards/*/
+          mkdir -p shards prev/library-out
+          node tools/library.js merge --spec "library/specs/$SPEC.json" --out library-out prev/library-out shards/*/
       - name: Pack
         if: always()
         env:
@@ -181,9 +211,7 @@ jobs:
           name: library-${{ needs.plan.outputs.spec }}
           path: |
             dist
-            library-out/meta
-            library-out/samples
-            library-out/failed
+            library-out
           if-no-files-found: warn
           retention-days: 30
 
