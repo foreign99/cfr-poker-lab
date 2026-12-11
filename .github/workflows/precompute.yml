@@ -47,13 +47,15 @@ on:
           - rake5-open-2bb-3bet
           - rake5-open-2.5bb-3bet
           - rake5-open-2.5bb-3bet-all
+          - rake5-open-2.5bb-flopset2
+          - rake5-open-2.5bb-flopset2-holdout
           - rake5-open-3bb-3bet
           - smoke
         default: hu-100bb-srp
       flops:
-        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual)"
+        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual; a preset with a flop set needs the set's size, 39 for the flopset2 presets)"
         type: choice
-        options: ["25", "49", "95", "20"]
+        options: ["25", "49", "95", "20", "39"]
         default: "25"
       shards:
         description: Most shards (runners) at the same time; fewer when less work is missing (free plan limit 20)
@@ -119,6 +121,9 @@ on:
       - lib/reports.js
       - lib/realization.js
       - lib/shard.js
+      - lib/flops.js
+      - lib/flopsets/**
+      - lib/flopset.test.js
 
 permissions:
   contents: read
@@ -145,7 +150,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"

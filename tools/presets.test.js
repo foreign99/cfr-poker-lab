@@ -107,6 +107,29 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- the flopset2 pass: same game and groups as rake5-open-2.5bb-3bet-all, a new calSet per flop set (no old sample is reused) ----
+{
+  const all = calPresets['rake5-open-2.5bb-3bet-all'];
+  const { flopSet } = require('../lib/flops');
+  const SETS = { 'rake5-open-2.5bb-flopset2': ['flopset2-a', 'flopset2-a39'], 'rake5-open-2.5bb-flopset2-holdout': ['flopset2-b', 'flopset2-b39'] };
+  const keys = new Set(['6max-e27f07e6d613', '6max-2aff7447f57e']);
+  for (const [name, [calSet, set]] of Object.entries(SETS)) {
+    const p = calPresets[name];
+    check(`${name}: exists`, !!p);
+    if (!p) continue;
+    const { calSet: c, ...plain } = p.spot;
+    const { calSet: c0, ...plain0 } = all.spot;
+    check(`${name}: calSet ${calSet}, spot otherwise equal to rake5-open-2.5bb-3bet-all`, c === calSet && JSON.stringify(plain) === JSON.stringify(plain0));
+    const key = T6.spotKey(T6.normalizeParams(p.spot));
+    check(`${name}: its own spot key`, !keys.has(key) && /^6max-[0-9a-f]{12}$/.test(key), key);
+    keys.add(key);
+    check(`${name}: estimator, iterations and the 30 groups as rake5-open-2.5bb-3bet-all`, p.estimator === all.estimator && p.iterations === all.iterations && p.group === all.group);
+    let s = null; try { s = flopSet(p.flopSet); } catch (e) { /* reported below */ }
+    check(`${name}: flop set ${set} exists with 39 boards (the workflow's flops choice 39)`, p.flopSet === set && s && s.boards.length === 39 && /"39"/.test(wf));
+    check(`${name}: no floor in the preset (the workflow input sets it)`, p.floor === undefined);
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {
