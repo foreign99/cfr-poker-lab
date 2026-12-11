@@ -130,6 +130,30 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- the flopset2 pass from r04: linear payoff, floor guard and the four-bet pot groups, on the same spot keys ----
+{
+  const G = require('../lib/realization-guard');
+  const PAIRS = { 'rake5-open-2.5bb-flopset2-lin': 'rake5-open-2.5bb-flopset2', 'rake5-open-2.5bb-flopset2-lin-holdout': 'rake5-open-2.5bb-flopset2-holdout' };
+  for (const [name, baseName] of Object.entries(PAIRS)) {
+    const p = calPresets[name], b = calPresets[baseName];
+    check(`${name}: exists`, !!p && !!b);
+    if (!p || !b) continue;
+    const { payoff, ...plain } = p.spot;
+    check(`${name}: payoff linear, spot otherwise equal to ${baseName}`, payoff === 'linear' && JSON.stringify(plain) === JSON.stringify(b.spot));
+    const key = T6.spotKey(T6.normalizeParams(p.spot));
+    check(`${name}: the same spot key as ${baseName} (samples measure the same R under either payoff)`, key === T6.spotKey(T6.normalizeParams(b.spot)), key);
+    check(`${name}: normalizeParams keeps payoff linear`, T6.normalizeParams(p.spot).payoff === 'linear');
+    check(`${name}: estimator, iterations and flop set as ${baseName}`, p.estimator === b.estimator && p.iterations === b.iterations && p.flopSet === b.flopSet);
+    let spec = null; try { spec = G.guardSpec(p.floorGuard); } catch (e) { /* reported below */ }
+    check(`${name}: floor guard discount k 0.87`, !!spec && spec.name === 'discount' && spec.k === 0.87);
+    const groups = String(p.group).split(',');
+    const four = T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group && n.group.startsWith('4BP')).map((n) => n.group);
+    const want = new Set([...String(b.group).split(','), ...four]);
+    check(`${name}: the 30 groups of ${baseName} plus all 15 four-bet pot groups of the tree, each once`, new Set(four).size === 15 && groups.length === 45 && new Set(groups).size === 45 && groups.every((g) => want.has(g)) && want.size === 45, `${groups.length} groups`);
+    check(`${name}: no floor in the preset (the workflow input sets it)`, p.floor === undefined);
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {

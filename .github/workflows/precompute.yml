@@ -49,6 +49,8 @@ on:
           - rake5-open-2.5bb-3bet-all
           - rake5-open-2.5bb-flopset2
           - rake5-open-2.5bb-flopset2-holdout
+          - rake5-open-2.5bb-flopset2-lin
+          - rake5-open-2.5bb-flopset2-lin-holdout
           - rake5-open-3bb-3bet
           - smoke
         default: hu-100bb-srp
@@ -152,7 +154,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
