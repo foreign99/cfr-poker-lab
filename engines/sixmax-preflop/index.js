@@ -62,6 +62,15 @@ function calibList(tree, table) {
 // Calibration state for the Solve tab (same shape as hu-preflop): one row per realization group, largest reach
 // first. Rows: the 12 groups with the most reach plus every group with samples. groups: all groups.
 const SHOW_GROUPS = 12;
+
+// The solve's payoff next to the payoff of the rounds behind its table. A damped table loads whatever payoff it was built with,
+// so a mismatch (legitimate in the first round after a switch) shows here. Empty when both are share: old stats keep their shape.
+function payoffInfo(P, table) {
+  const solve = P.payoff === 'linear' ? 'linear' : 'share', tab = table && table.payoff === 'linear' ? 'linear' : 'share';
+  if (solve === 'share' && tab === 'share') return {};
+  return { payoff: solve, ...(table ? { tablePayoff: tab, payoffMismatch: solve !== tab } : {}) };
+}
+
 function calibrationInfo(P, tree, mass, table) {
   const by = new Map();
   for (const n of tree.nodes) {
@@ -80,6 +89,7 @@ function calibrationInfo(P, tree, mass, table) {
     source: table ? (table.damped ? 'damped' : 'samples') : 'flat',
     table: table ? table.version : null,
     info: table ? table.info : null,
+    ...payoffInfo(P, table),
     terminals: groups.filter((g, i) => i < SHOW_GROUPS || g.flops > 0),
     groups,
   };
@@ -238,4 +248,4 @@ function cacheFile(raw, table) {
   return path.join(CACHE, `sixmax-preflop-${sha1(JSON.stringify(key)).slice(0, 16)}.json`);
 }
 
-module.exports = { kind: 'sixmax-preflop', title: '6-max preflop', params, solve, normalizeParams, spotKey, loadTable, cacheFile, rfi };
+module.exports = { kind: 'sixmax-preflop', title: '6-max preflop', params, solve, normalizeParams, spotKey, loadTable, cacheFile, rfi, payoffInfo };

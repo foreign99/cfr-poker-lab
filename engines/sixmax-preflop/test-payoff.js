@@ -26,6 +26,11 @@ check('payoff linear kept', T.normalizeParams({ ...SPOT, payoff: 'linear' }).pay
 check('unknown payoff throws', throws(() => T.normalizeParams({ ...SPOT, payoff: 'scaled' }), /payoff must be/));
 check('spot key the same with payoff linear (samples measure the same R)', T.spotKey({ ...SPOT, payoff: 'linear' }) === T.spotKey(SPOT) && T.spotKey(SPOT) === '6max-ac48f5b1455a', T.spotKey(SPOT));
 check('solve cache file: unchanged for share, its own for linear', six.cacheFile(SPOT) === six.cacheFile({ ...SPOT, payoff: 'share' }) && six.cacheFile(SPOT) !== six.cacheFile({ ...SPOT, payoff: 'linear' }));
+const PS = T.normalizeParams(SPOT), PL = T.normalizeParams({ ...SPOT, payoff: 'linear' });
+check('stats payoff: nothing added for a share solve on a share table', JSON.stringify(six.payoffInfo(PS, {})) === '{}' && JSON.stringify(six.payoffInfo(PS, null)) === '{}');
+check('stats payoff: a linear solve on a share table is flagged', JSON.stringify(six.payoffInfo(PL, {})) === '{"payoff":"linear","tablePayoff":"share","payoffMismatch":true}');
+check('stats payoff: a share solve on a linear table is flagged', six.payoffInfo(PS, { payoff: 'linear' }).payoffMismatch === true);
+check('stats payoff: linear on linear is not', six.payoffInfo(PL, { payoff: 'linear' }).payoffMismatch === false);
 
 (async () => {
   const { E, W } = await loadEquity();
