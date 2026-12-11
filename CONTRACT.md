@@ -351,6 +351,18 @@ the release assets and starts the Pages build).
   a round whose shrink differs from the newest damped table's is refused unless alpha is 1. Samples do not change, so samples
   of earlier rounds can be rebuilt with either shrink. Without the option every sample, plan, table and damped file is
   byte-identical to before.
+- Payoff (`engines/sixmax-preflop` param `payoff`, preset `spot.payoff`): `share` (default) pays a calibrated group's flop
+  terminal the zero-sum share E*R_h / (E*R_h + (1-E)*R_opp) of potNet; `linear` pays potNet * E * R_h, the quantity a sample
+  measures R by, so at the measurement ranges it pays the measured flop EV up to the gap between the flop-weighted flop equity
+  and the engine's preflop equity. Flat terminals use the share either way. Not part of the spot key (samples measure the same
+  R either way). A linear round's samples record `payoff: 'linear'`, `buildGroupTable` counts only samples of the round's payoff,
+  plans and damped files record it, and a payoff switch against the newest damped table is refused unless alpha is 1.
+- Floor guard (`lib/realization-guard.js`; `poolR` option `floorGuard`, preset field `floorGuard`): `discount` multiplies every EV
+  a sample contributes at the floor weight (a class outside that sample's range) by k (0.87), before the shrink and smoothing.
+  Tables record `floorGuard`, their version gets a suffix and each group `<pos>floor` flags; plans and damped files record it;
+  a switch is refused unless alpha is 1. Presets `rake5-open-2.5bb-flopset2-lin` and `-lin-holdout` carry linear payoff, the guard
+  and the 15 four-bet pot groups on the flopset2 keys. Without either option every sample, plan, table and damped file is
+  byte-identical to before.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release

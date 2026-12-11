@@ -44,6 +44,7 @@ const RZ = require('../lib/realization');
 const six = require('../engines/sixmax-preflop');
 const B = require('../lib/realization-balanced');
 const S = require('../lib/realization-shrink');
+const G = require('../lib/realization-guard');
 const { className } = require('../lib/equity');
 const { assertFullSolve } = require('./full-solve');
 
@@ -55,6 +56,7 @@ const maxDiff = (a, b) => Math.max(...SEATS.map((s) => Math.abs(a[s] - b[s])));
 const refuse = (msg) => { const e = new Error(msg); e.refusal = true; return e; };
 const estimatorOf = (x) => { try { return B.estimatorSpec(x); } catch (e) { throw refuse(e.message); } };
 const shrinkOf = (x) => { try { return S.shrinkSpec(x); } catch (e) { throw refuse(e.message); } };
+const guardOf = (x) => { try { return G.guardSpec(x); } catch (e) { throw refuse(e.message); } };
 
 // Spot, rIp, rOop and iterations that the solves use.
 function spotParams(spot, iterations) {
@@ -74,14 +76,14 @@ async function rfiFrom(sp, table, tag, threads) {
   return six.rfi(sol);
 }
 
-// Share of the planned terminal x flop samples that exist with the ranges of the round.
-function coverageOf(key, terminals, flops, dir) {
+// Share of the planned terminal x flop samples that exist with the ranges (and the payoff, absent = share) of the round.
+function coverageOf(key, terminals, flops, dir, payoff = 'share') {
   let have = 0;
   for (const [tk, t] of Object.entries(terminals)) {
     const h = RZ.rangesHash(t.flop ? t.flop.ranges : t.ranges);
     for (const b of flops) {
       const s = RZ.readSample(key, tk, b, { dir });
-      if (s && s.rangesHash === h && !(s.solver && s.solver.exploitabilityPctPot > MAX_EXPL)) have++;
+      if (s && s.rangesHash === h && (s.payoff || 'share') === payoff && !(s.solver && s.solver.exploitabilityPctPot > MAX_EXPL)) have++;
     }
   }
   const want = Object.keys(terminals).length * flops.length;
@@ -142,6 +144,9 @@ function freshOutOfRange(terminals, floor) {
 // shrink: the plan's (from its flop set; lib/realization-shrink.js). A round whose shrink differs from the newest damped table's
 // is refused unless alpha is 1: a blend would mix values shrunk two ways. With alpha 1 the new table replaces every measured class.
 // minCoverage: default 0.9; main() makes it 1 for a plan with a weighted flop set (its balance needs every board). mixK: the plan's.
+// payoff: spot.payoff (engines/sixmax-preflop; absent = share). floorGuard: the plan's (lib/realization-guard.js). A change of either
+// against the newest damped table is refused unless alpha is 1, as for the shrink: the old values were measured at ranges of the other
+// preflop model, or without the discount, and a blend would mix them in.
 async function runDamp(o) {
   const alpha = o.alpha === undefined ? RZ.DAMP_ALPHA : Number(o.alpha), minCoverage = o.minCoverage === undefined ? 0.9 : Number(o.minCoverage);
   const sp = spotParams(o.spot, o.iterations || 1000);
@@ -151,17 +156,20 @@ async function runDamp(o) {
   if (!o.parent || o.parent.round === undefined) throw refuse('the plan has no "table" field (made by an older calibrate-sixmax.js): cannot check which table it used');
   const estimator = estimatorOf(o.estimator);
   const shrink = shrinkOf(o.shrink);
+  const payoff = sp.P.payoff === 'linear' ? 'linear' : 'share', guard = guardOf(o.floorGuard);
   const prev = RZ.loadDampedTable(key, { dir });
   if (prev && JSON.stringify(shrinkOf(prev.shrink)) !== JSON.stringify(shrink) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses the ${S.describe(shrinkOf(prev.shrink))} shrink, this round ${S.describe(shrink)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
+  if (prev && (prev.payoff || 'share') !== payoff && alpha !== 1) throw refuse(`the newest damped table in ${dir} comes from ${prev.payoff || 'share'} payoff rounds, this round uses ${payoff}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
+  if (prev && JSON.stringify(guardOf(prev.floorGuard)) !== JSON.stringify(guard) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses floor guard ${G.describe(guardOf(prev.floorGuard))}, this round ${G.describe(guard)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && !B.sameEstimator(prev.estimator, estimator)) throw refuse(`the newest damped table in ${dir} uses the ${B.describe(estimatorOf(prev.estimator))} estimator, this round ${B.describe(estimator)}: refusing to blend (use --reseed to start a new seed); nothing written`);
   if (o.parent.round > 0) {
     if (!prev || prev.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prev ? prev.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
   } else if (prev) throw refuse(`${dir} has damped table r${two(prev.damped.round)} but the plan used none: nothing written`);
-  const cov = coverageOf(key, o.terminals, o.flops, dir);
+  const cov = coverageOf(key, o.terminals, o.flops, dir, payoff);
   if (cov.coverage < minCoverage) throw refuse(`coverage ${cov.coverage} (${cov.have} of ${cov.want} samples with the round's ranges) is below ${minCoverage}: nothing written`);
   const currentRanges = Object.fromEntries(Object.entries(o.terminals).map(([k, t]) => [k, t.flop ? t.flop.ranges : t.ranges]));
   // mixK: the plan's (from its flop set), so m = n / (n + mixK) can stay at its 20-flop value with a larger set. Absent: the default.
-  const T = RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator, ...(o.mixK !== undefined ? { mixK: Number(o.mixK) } : {}), ...(shrink ? { shrink } : {}) });
+  const T = RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator, ...(o.mixK !== undefined ? { mixK: Number(o.mixK) } : {}), ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) });
   if (!T || !Object.keys(T.groups).length) throw refuse('no samples with the round\'s ranges: nothing written');
   const round = prev ? prev.damped.round + 1 : 1;
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
@@ -173,7 +181,7 @@ async function runDamp(o) {
   // damped values instead of falling back to flat (that would bias the measured gap). First round: T_k alone.
   const overD = prev ? RZ.dampGroupTables(prev, T, 1) : T;
   const rfi = { measured: await rfiFrom(sp, overD, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
-  const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator, iterations: sp.iterations, ...(shrink ? { shrink } : {}) }, { dir });
+  const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator, iterations: sp.iterations, ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) }, { dir });
   const prevRfi = prev && prev.damped.rfi && prev.damped.rfi.damped;
   let line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test', incomparable);
   if (fresh) line += ` | fresh out of range: ${fresh.count} classes in ${Object.keys(fresh.fresh).length} groups`;
@@ -375,7 +383,7 @@ async function main() {
   return runDamp({ ...common, spot: plan.spot, spotKey: plan.spotKey, terminals: plan.terminals, flops: plan.flops, parent: plan.table,
     // A weighted flop set is balanced only when every board is there: its rounds need full coverage unless --minCoverage says otherwise.
     minCoverage: arg('minCoverage') !== undefined ? arg('minCoverage') : plan.flopWeights ? 1 : undefined, iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg),
-    ...(plan.mixK !== undefined ? { mixK: plan.mixK } : {}), ...(plan.shrink ? { shrink: plan.shrink } : {}),
+    ...(plan.mixK !== undefined ? { mixK: plan.mixK } : {}), ...(plan.shrink ? { shrink: plan.shrink } : {}), ...(plan.floorGuard ? { floorGuard: plan.floorGuard } : {}),
     ...(arg('fresh-out-of-range') ? { freshOutOfRange: true, floor: plan.floor || 0 } : {}) });
 }
 
