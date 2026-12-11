@@ -1,0 +1,170 @@
+{
+ "name": "flopset2-a39",
+ "about": "Weighted flop set from results/flopset2 (scripts/design-sts.js): 26 unpaired boards forming a Steiner triple system on the 13 ranks (every rank on 6 boards, every pair of ranks on exactly one) and 13 paired boards (one per pair rank, every rank once as the kicker). Weights (mean 1, unpaired about 1.24, paired about 0.47) make it match all 22,100 flops on rank frequency, pair rank, rank pairs, pairing, suits, connectedness and high card. mixK 9.75 keeps m = n / (n + mixK) at 0.8, its value with 20 flops.",
+ "mixK": 9.75,
+ "fit": {
+  "largestRankDevPoints": 0.43,
+  "largestPairRankDevPoints": 0.33,
+  "largestRankPairDevPoints": 0.9,
+  "largestOtherDevPoints": 1.71,
+  "kishEffectiveFlops": 33.9
+ },
+ "boards": [
+  {
+   "board": "KsJs9s",
+   "w": 1.3078
+  },
+  {
+   "board": "JsTh6s",
+   "w": 1.1914
+  },
+  {
+   "board": "8s6h2d",
+   "w": 1.3297
+  },
+  {
+   "board": "9s8h3d",
+   "w": 1.2131
+  },
+  {
+   "board": "Ts9h7d",
+   "w": 1.3572
+  },
+  {
+   "board": "QsTh2s",
+   "w": 1.1954
+  },
+  {
+   "board": "4s3s2s",
+   "w": 1.3034
+  },
+  {
+   "board": "7s5s3h",
+   "w": 1.3032
+  },
+  {
+   "board": "AsQh7s",
+   "w": 1.2294
+  },
+  {
+   "board": "KsQs4h",
+   "w": 1.2193
+  },
+  {
+   "board": "Js5h4d",
+   "w": 1.3563
+  },
+  {
+   "board": "As6h5s",
+   "w": 1.1877
+  },
+  {
+   "board": "AhKs8s",
+   "w": 1.2161
+  },
+  {
+   "board": "Kh6s3s",
+   "w": 1.3525
+  },
+  {
+   "board": "Js8s7h",
+   "w": 1.312
+  },
+  {
+   "board": "Qs9h6d",
+   "w": 1.3538
+  },
+  {
+   "board": "Ts8h4d",
+   "w": 1.3645
+  },
+  {
+   "board": "9s5h2d",
+   "w": 1.3389
+  },
+  {
+   "board": "AhTs3s",
+   "w": 1.3653
+  },
+  {
+   "board": "Kh7s2s",
+   "w": 1.2148
+  },
+  {
+   "board": "QsJh3s",
+   "w": 1.2062
+  },
+  {
+   "board": "7h6s4s",
+   "w": 1.3129
+  },
+  {
+   "board": "Qs8h5d",
+   "w": 1.3563
+  },
+  {
+   "board": "As9h4d",
+   "w": 1.0242
+  },
+  {
+   "board": "KsTh5s",
+   "w": 1.0083
+  },
+  {
+   "board": "AsJh2s",
+   "w": 1.3501
+  },
+  {
+   "board": "7s2h2d",
+   "w": 0.4175
+  },
+  {
+   "board": "8s3s3h",
+   "w": 0.3866
+  },
+  {
+   "board": "9s4h4d",
+   "w": 0.5201
+  },
+  {
+   "board": "Ts5s5h",
+   "w": 0.5234
+  },
+  {
+   "board": "Js6h6d",
+   "w": 0.4438
+  },
+  {
+   "board": "Qs7s7h",
+   "w": 0.4141
+  },
+  {
+   "board": "Ks8h8d",
+   "w": 0.4617
+  },
+  {
+   "board": "As9s9h",
+   "w": 0.5229
+  },
+  {
+   "board": "TsTh2d",
+   "w": 0.4619
+  },
+  {
+   "board": "JsJh3s",
+   "w": 0.4166
+  },
+  {
+   "board": "QsQh4d",
+   "w": 0.4522
+  },
+  {
+   "board": "KsKh5s",
+   "w": 0.5371
+  },
+  {
+   "board": "AsAh6d",
+   "w": 0.4724
+  }
+ ]
+}
