@@ -2,6 +2,7 @@
  "name": "flopset2-a39",
  "about": "Weighted flop set from results/flopset2 (scripts/design-sts.js): 26 unpaired boards forming a Steiner triple system on the 13 ranks (every rank on 6 boards, every pair of ranks on exactly one) and 13 paired boards (one per pair rank, every rank once as the kicker). Weights (mean 1, unpaired about 1.24, paired about 0.47) make it match all 22,100 flops on rank frequency, pair rank, rank pairs, pairing, suits, connectedness and high card. mixK 9.75 keeps m = n / (n + mixK) at 0.8, its value with 20 flops.",
  "mixK": 9.75,
+ "shrink": "eb-group",
  "fit": {
   "largestRankDevPoints": 0.43,
   "largestPairRankDevPoints": 0.33,
