@@ -341,6 +341,16 @@ the release assets and starts the Pages build).
   `calSet` of the same game, all groups copied and all measured again. Presets `rake5-open-2.5bb-flopset2` (`flopset2-a39`,
   `calSet: 'flopset2-a'`) and `rake5-open-2.5bb-flopset2-holdout` (`flopset2-b39`, `calSet: 'flopset2-b'`). Without a flop
   set no sample, plan or table changes.
+- Shrink (`lib/realization-shrink.js`; `buildGroupTable` / `poolR` option `shrink`, flop set field `shrink`): `eb-group` or
+  `eb-fit` replaces the flat shrink `m = n / (n + mixK)` toward `rIp`, `rOop`. Per class, m = tau2 / (tau2 + se^2) with se the
+  leave-one-flop-out jackknife SE of its measured R and tau2 the between-class variance around the target net of noise
+  (method of moments); the target is the seat's group average (`eb-group`) or a weighted least-squares fit on hand features
+  (`eb-fit`). A class measured on fewer than `minBoards` (3) boards takes the target. It runs before the balanced
+  estimator's smoothing. With the option the table has `shrink` (full spec), each group `<pos>shrink` (tau2, classes used, fit),
+  and its version a suffix; damped files record `shrink`. The plan records the flop set's `shrink` and `damp-table.js` uses it;
+  a round whose shrink differs from the newest damped table's is refused unless alpha is 1. Samples do not change, so samples
+  of earlier rounds can be rebuilt with either shrink. Without the option every sample, plan, table and damped file is
+  byte-identical to before.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
