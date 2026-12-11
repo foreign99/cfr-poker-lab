@@ -32,6 +32,10 @@
 //          so each class is measured every round, also after it left the range (lib/realization.js floorRanges). The sample
 //          keeps the terminal's own ranges and records the floor. The plan records it and the shards use the plan's value.
 //          Default 0: no floor, the solves and samples are as before.
+// --flopSet <name> (also a preset field): solve the boards of a named flop set (lib/flopsets/<name>.json) instead of
+//          flopSubset(--flops). --flops must then equal the set's size (the workflow always passes it). The plan records the
+//          set, its weights and its mixK; each sample records its board's weight (flopWeight), and lib/realization.js poolR
+//          uses those weights in place of the texture-group weights. Default: no set, the flops and samples are as before.
 // --dir (or --samples-dir): sample folder (default cache/realization-samples, the folder the server reads).
 // --preset <name>: spot and options from tools/presets.json ("sixmax-calibration"); flags given on the command line win.
 //
@@ -53,7 +57,7 @@ const arg = (name, def) => { const i = argv.indexOf('--' + name); return i < 0 ?
 const dirArg = arg('dir') || arg('samples-dir');
 if (dirArg) process.env.REALIZATION_SAMPLES_DIR = path.resolve(String(dirArg));
 
-const { flopSubset } = require('../lib/flops');
+const { flopSubset, flopSet } = require('../lib/flops');
 const { className } = require('../lib/equity');
 const six = require('../engines/sixmax-preflop');
 const postflop = require('../lib/postflop');
@@ -88,9 +92,19 @@ const OPT = {
   shard: parseShard(arg('shard')),
   damp: arg('damp') ? (arg('damp') === true ? RZ.DAMP_ALPHA : Number(arg('damp'))) : null,
   floor: Number(opt('floor', 0)),
+  flopSet: opt('flopSet', null),
 };
 if (!(OPT.floor >= 0 && OPT.floor < 0.05)) { console.error('--floor must be at least 0 and below 0.05'); process.exit(1); }
 if (OPT.plan || OPT.jobs) OPT.rounds = 1;
+// Named flop set: its boards and weights. A --flops that does not match the set's size is refused (it would name another set).
+const SET = (() => {
+  if (OPT.flopSet === null || OPT.flopSet === undefined || OPT.jobs) return null;
+  try {
+    const s = flopSet(String(OPT.flopSet));
+    if (arg('flops') !== undefined && Number(arg('flops')) !== s.boards.length) throw new Error(`flop set ${s.name} has ${s.boards.length} boards, --flops gives ${arg('flops')}`);
+    return s;
+  } catch (e) { console.error(e.message); process.exit(1); }
+})();
 
 try { OPT.estimator = B.estimatorSpec(OPT.estimator === true ? undefined : OPT.estimator); } catch (e) { console.error(e.message); process.exit(1); }
 const P0 = six.normalizeParams(spot);
@@ -147,7 +161,8 @@ function summaryOut(md) {
 
 // Solves one job (terminal t on board) and saves the sample. Returns { saved, expl, ms, iterations }.
 // floor: weight of the classes outside the ranges in the solve (0: none); the sample keeps the terminal's ranges.
-async function solveJob(t, board, label, floor = 0) {
+// flopWeight: the board's weight in the plan's flop set (0: no set); recorded in the sample.
+async function solveJob(t, board, label, floor = 0, flopWeight = 0) {
   const { pot, stack, ranges, oop, ip } = t.flop;
   const t0 = Date.now();
   // The spot's rake goes to the postflop solve too (--rakePct, --rakeCapBb), so the samples of a raked spot are raked.
@@ -160,7 +175,7 @@ async function solveJob(t, board, label, floor = 0) {
     return { saved: false, expl: st.exploitabilityPctPot, ms, iterations: st.iterations, peakMB: st.peakRssMB };
   }
   const eq = st.rootEq ? null : { [oop]: RZ.flopEquities(board, solveRanges[oop], solveRanges[ip]), [ip]: RZ.flopEquities(board, solveRanges[ip], solveRanges[oop]) };
-  RZ.saveSample(KEY, RZ.makeSample({ terminalKey: t.key, board, pot, ranges, stats: st, oop, ip, eq, group: t.group, ...rake, floor }));
+  RZ.saveSample(KEY, RZ.makeSample({ terminalKey: t.key, board, pot, ranges, stats: st, oop, ip, eq, group: t.group, ...rake, floor, flopWeight }));
   return { saved: true, expl: st.exploitabilityPctPot, ms, iterations: st.iterations, peakMB: st.peakRssMB };
 }
 
@@ -170,6 +185,12 @@ async function runShard() {
   if (plan.spotKey !== KEY) throw new Error(`plan is for spot ${plan.spotKey}, the flags give ${KEY}`);
   const floor = plan.floor || 0;
   if (arg('floor') !== undefined && Number(arg('floor')) !== floor) throw new Error(`plan has floor ${floor}, --floor gives ${arg('floor')}`);
+  if (arg('flopSet') !== undefined && String(arg('flopSet')) !== String(plan.flopSet)) throw new Error(`plan has flop set ${plan.flopSet}, --flopSet gives ${arg('flopSet')}`);
+  const weightOf = (board) => {
+    if (!plan.flopWeights) return 0;
+    if (!(plan.flopWeights[board] > 0)) throw new Error(`plan has flop set ${plan.flopSet} but no weight for board ${board}`);
+    return plan.flopWeights[board];
+  };
   const jobs = shardSlice(plan.jobs, OPT.shard);
   const tStart = Date.now(), rows = [];
   const label = OPT.shard ? `shard ${OPT.shard.index}/${OPT.shard.count}` : 'jobs';
@@ -178,7 +199,7 @@ async function runShard() {
   for (const [k, j] of jobs.entries()) {
     if (OPT.budgetMin && Date.now() - tStart > OPT.budgetMin * 60e3) { left = jobs.length - k; break; }
     const t = { key: j.key, ...plan.terminals[j.key] };
-    const r = await solveJob(t, j.board, label, floor);
+    const r = await solveJob(t, j.board, label, floor, weightOf(j.board));
     rows.push({ group: t.group, board: j.board, ...r });
     log(`${label}: ${k + 1}/${jobs.length} ${t.group} ${j.board} expl ${(+r.expl).toFixed(2)}% (${(r.ms / 1000).toFixed(0)} s, ${r.iterations} it, peak ${r.peakMB} MB)${r.saved ? '' : ' not saved'}`);
   }
@@ -196,7 +217,8 @@ async function runShard() {
 
 (async () => {
   if (OPT.jobs) { await runShard(); process.exit(0); }
-  const flops = spread(flopSubset(OPT.flops));
+  const flops = spread(SET ? SET.boards : flopSubset(OPT.flops));
+  const flopWeight = (board) => (SET ? SET.weights[board] : 0);
   const tStart = Date.now();
   log(`spot ${JSON.stringify(spot)} key ${KEY}; samples in ${RZ.spotDir(KEY)}; ${flops.length} flops, ${OPT.rounds} round(s), ` +
     `${OPT.parallel} parallel solves x ${OPT.threads} threads, target ${OPT.target}% pot${OPT.budgetMin ? `, budget ${OPT.budgetMin} min` : ''}`);
@@ -230,7 +252,7 @@ async function runShard() {
     for (const board of flops) for (const t of chosen) {
       const old = OPT.force ? null : RZ.readSample(KEY, t.key, board);
       const good = old && !(old.solver && old.solver.exploitabilityPctPot > OPT.maxExpl);
-      if (good && old.rangesHash === RZ.rangesHash(t.flop.ranges) && (old.floor || 0) === OPT.floor) continue; // already sampled with these ranges and floor
+      if (good && old.rangesHash === RZ.rangesHash(t.flop.ranges) && (old.floor || 0) === OPT.floor && (old.flopWeight || 0) === flopWeight(board)) continue; // already sampled with these ranges, floor and weight
       jobs.push({ t, board });
     }
     if (OPT.plan || OPT.shard) {
@@ -248,7 +270,8 @@ async function runShard() {
     if (OPT.plan) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { group: t.group, name: t.name, mass: t.mass, flop: t.flop }]));
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
-        done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), ...(OPT.floor > 0 ? { floor: OPT.floor } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
+        done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), ...(OPT.floor > 0 ? { floor: OPT.floor } : {}),
+        ...(SET ? { flopSet: SET.name, flopWeights: SET.weights, ...(SET.mixK !== undefined ? { mixK: SET.mixK } : {}) } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));
       log(`plan: ${jobs.length} jobs to solve, ${plan.done} samples already current; written to ${OPT.plan}`);
       process.exit(0);
@@ -258,7 +281,7 @@ async function runShard() {
     const t0 = Date.now();
     await pool(jobs, OPT.parallel, async ({ t, board }) => {
       if (OPT.budgetMin && Date.now() - tStart > OPT.budgetMin * 60e3) { skipped++; return; }
-      const r = await solveJob(t, board, `round ${round}`, OPT.floor);
+      const r = await solveJob(t, board, `round ${round}`, OPT.floor, flopWeight(board));
       if (!r.saved) { failed++; return; }
       done++;
       const el = (Date.now() - t0) / 1000;
@@ -269,7 +292,7 @@ async function runShard() {
     if (failed) log(`round ${round}: ${failed} solves above ${OPT.maxExpl}% pot, not saved`);
 
     const currentRanges = Object.fromEntries(chosen.map((t) => [t.key, t.flop.ranges]));
-    const table = RZ.buildGroupTable(KEY, { rIp: P0.rIp, rOop: P0.rOop, currentRanges, estimator: OPT.estimator });
+    const table = RZ.buildGroupTable(KEY, { rIp: P0.rIp, rOop: P0.rOop, currentRanges, estimator: OPT.estimator, ...(SET && SET.mixK !== undefined ? { mixK: SET.mixK } : {}) });
     for (const g of picked) {
       const e = table && table.groups[g.group];
       if (!e) continue;
@@ -280,7 +303,7 @@ async function runShard() {
     if (skipped) { stopped = true; break; }
     if (OPT.damp !== null) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { flop: t.flop }]));
-      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations, estimator: OPT.estimator });
+      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations, estimator: OPT.estimator, ...(SET && SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET ? { minCoverage: 1 } : {}) });
       log(`round ${round}: damped table r${String(r.round).padStart(2, '0')} saved, ${r.file}`);
     }
   }

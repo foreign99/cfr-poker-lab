@@ -331,6 +331,16 @@ the release assets and starts the Pages build).
   groups of data set `threebet-v1` for rounds with a floor. `damp-table.js --fresh-out-of-range` (workflow input `fresh`,
   plan with a floor only) is for the first floored round: classes outside that round's ranges take the measured value
   instead of a blend with the old value they kept since they left the range.
+- Named flop sets (`lib/flopsets/<name>.json`: `name`, `boards` [{ `board`, `w` }], optional `mixK`; `calibrate-sixmax.js
+  --flopSet <name>` or the preset field `flopSet`): the round solves the set's boards instead of `flopSubset(--flops)`, and
+  `--flops` must equal the set's size. The plan records `flopSet`, `flopWeights` and `mixK`; each sample records its board's
+  weight as `flopWeight`, and `poolR` then weights each sample by it instead of by its texture group (a sample without one is
+  left out when others have one). `damp-table.js` builds T_k with the plan's `mixK` and, for a plan with weights, needs full
+  coverage unless `--minCoverage` is given. `damp-table.js --seed-copy <dir>/<key>/damped/rNN.json --from-calset <name>
+  --preset <p> --round 1 --dir <target>` starts the data set of a new flop set (its own `calSet`) from a table of another
+  `calSet` of the same game, all groups copied and all measured again. Presets `rake5-open-2.5bb-flopset2` (`flopset2-a39`,
+  `calSet: 'flopset2-a'`) and `rake5-open-2.5bb-flopset2-holdout` (`flopset2-b39`, `calSet: 'flopset2-b'`). Without a flop
+  set no sample, plan or table changes.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
