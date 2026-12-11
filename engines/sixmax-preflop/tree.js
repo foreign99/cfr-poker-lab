@@ -50,6 +50,12 @@ function normalizeParams(raw = {}) {
     if (typeof calSet !== 'string' || !CAL_SET.test(calSet)) throw new Error(`calSet must be 1 to 32 characters a-z, 0-9 and - (starting with a letter or digit), got ${JSON.stringify(raw.calSet)}`);
     P.calSet = calSet;
   }
+  // payoff: how a calibrated group's flop terminal pays. 'share' (default): the zero-sum share E*R_h / (E*R_h + (1-E)*R_opp) of
+  // potNet. 'linear': potNet * E * R_h, the quantity a sample measures R by (lib/realization.js). Flat terminals use share either
+  // way. Set in P only when 'linear', so the spot key, the solve cache key and every default solve stay as they were.
+  const payoff = raw.payoff === undefined || raw.payoff === null || raw.payoff === '' ? 'share' : raw.payoff;
+  if (payoff !== 'share' && payoff !== 'linear') throw new Error(`payoff must be "share" or "linear", got ${JSON.stringify(raw.payoff)}`);
+  if (payoff === 'linear') P.payoff = 'linear';
   // 0 = auto: cash-like sizes without ante, MTT-like sizes with a BB ante.
   if (!P.open) P.open = mtt ? 2.1 : 2.5;
   if (!P.sbOpen) P.sbOpen = mtt ? 2.5 : 3.0;

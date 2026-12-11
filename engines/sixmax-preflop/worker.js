@@ -71,7 +71,7 @@ function setup(P, E, W, nThreads, calib = []) {
     let t = 0; for (let i = 1; i < nThreads; i++) if (load[i] < load[t]) t = i;
     owner[k] = t; load[t] += work[cuts[k]];
   });
-  return { tree, nodes, cuts, owner, load, total, mats: buildMatrices(E, W, P.rIp, P.rOop, calib) };
+  return { tree, nodes, cuts, owner, load, total, mats: buildMatrices(E, W, P.rIp, P.rOop, calib, P.payoff || 'share') };
 }
 
 async function helperMain() {

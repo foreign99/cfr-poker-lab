@@ -45,7 +45,7 @@ function loadTable(P) {
   const damped = realization.loadDampedTable(key); // a corrupt damped table throws: no silent flat solve
   if (damped) return damped;
   try {
-    return realization.buildGroupTable(key, { rIp: P.rIp, rOop: P.rOop });
+    return realization.buildGroupTable(key, { rIp: P.rIp, rOop: P.rOop, ...(P.payoff ? { payoff: P.payoff } : {}) });
   } catch (e) { console.error('sixmax-preflop: realization table failed:', e.message); return null; }
 }
 
@@ -110,7 +110,8 @@ function wrap(P, tree, offs, data, stats, mass, table) {
   const note = 'Preflop only. Flop = pot * equity * R (R IP ' + P.rIp + ', OOP ' + P.rOop + ')'
     + (calib.size ? `; per-hand R measured by postflop solves in ${calib.size} group${calib.size === 1 ? '' : 's'} (${table.info})` : '') + '. '
     + (P.rakePct > 0 ? `Rake ${P.rakePct}%${P.rakeCapBb > 0 ? ` capped at ${P.rakeCapBb}bb` : ''} on pots that see a flop or an all-in call; the pot minus rake is shared by equity. ` : '')
-    + 'Shares normalized to the pot (zero-sum). Card removal: exact between two hands, folded players and 3-way pots approximated. '
+    + (P.payoff === 'linear' && calib.size ? 'Calibrated groups pay pot * equity * R of the hand (linear, as R is measured); flat terminals share the pot (zero-sum). ' : 'Shares normalized to the pot (zero-sum). ')
+    + 'Card removal: exact between two hands, folded players and 3-way pots approximated. '
     + 'Max ' + P.maxPlayers + ' players in a single-raised pot, heads-up in 3-bet+ pots; 5-bet = allin.';
   stats = { ...stats, spotKey: sk, calibration: calibrationInfo(P, tree, mass, table) };
   stats.realization = calib.size ? `calibrated (${calib.size} group${calib.size === 1 ? '' : 's'}, ${table.info})`

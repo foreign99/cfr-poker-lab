@@ -14,11 +14,16 @@ for (let i = 0; i < H; i++) PRIOR[i] = COMBOS[i].length / 1326;
 //   WS[2]: the same times hero's zero-sum flop share when hero is OOP: E*Roop / (E*Roop + (1-E)*Rip).
 //   groups (calibrated realization, optional): [{ ip: [169 R], oop: [169 R] }]. Group g adds
 //   WS[3 + 2g] (hero IP: E*Rip[h] / (E*Rip[h] + (1-E)*Roop[j])) and WS[4 + 2g] (hero OOP, the same with roles swapped).
+//   payoff 'linear' (tree.js normalizeParams): the group matrices hold E*R[h] instead of the share, so the terminal pays
+//   potNet * R[h] * E(h vs the opponent's range), the definition samples measure R by (R = EV / (potNet x eq)). Not zero-sum:
+//   the postflop rake inside R stays charged. WS[1] and WS[2] (flat R) keep the share in both modes.
 const share = (e, a, b) => {
   const x = e * a, y = (1 - e) * b;
   return x + y > 0 ? x / (x + y) : 0.5;
 };
-function buildMatrices(E, W, rIp, rOop, groups = []) {
+function buildMatrices(E, W, rIp, rOop, groups = [], payoff = 'share') {
+  if (payoff !== 'share' && payoff !== 'linear') throw new Error(`payoff must be "share" or "linear", got ${JSON.stringify(payoff)}`);
+  const linear = payoff === 'linear';
   const WnT = new Float64Array(H * H), WS = Array.from({ length: 3 + 2 * groups.length }, () => new Float64Array(H * H));
   for (let h = 0; h < H; h++) {
     let row = 0;
@@ -30,8 +35,8 @@ function buildMatrices(E, W, rIp, rOop, groups = []) {
       WS[1][j * H + h] = wn * share(e, rIp, rOop);
       WS[2][j * H + h] = wn * share(e, rOop, rIp);
       groups.forEach((g, k) => {
-        WS[3 + 2 * k][j * H + h] = wn * share(e, g.ip[h], g.oop[j]);
-        WS[4 + 2 * k][j * H + h] = wn * share(e, g.oop[h], g.ip[j]);
+        WS[3 + 2 * k][j * H + h] = wn * (linear ? e * g.ip[h] : share(e, g.ip[h], g.oop[j]));
+        WS[4 + 2 * k][j * H + h] = wn * (linear ? e * g.oop[h] : share(e, g.oop[h], g.ip[j]));
       });
     }
   }
