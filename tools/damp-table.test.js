@@ -112,6 +112,23 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
   check('S3: and it is not the solve of T_k alone (the group t2 did not solve keeps its damped values)', !sameRfi(r2.rfi.measured, tAlone), JSON.stringify(tAlone));
   check('S3: round 1 still solves T_k alone', sameRfi(r1.rfi.measured, await solveRfi(T1)));
 
+  // ---- excludeGroups: a group left out of the round is dropped from the new damped table, not carried on ----
+  {
+    const e = dirOf('ex');
+    fill(e, ['t1', 't2'], 20);
+    await run(e, { version: null, round: 0 });
+    const E1 = load(e);
+    fill(e, ['t1'], 4, 0.5, '2026-12-02T00:00:00Z');
+    const re = await run(e, { version: E1.version, round: 1 }, { terminals: R2, excludeGroups: [gC], alpha: 0.5 });
+    const E2 = load(e);
+    check('excludeGroups: the excluded group is not in the new damped table (otherwise kept from D_{k-1})', re.round === 2 && !E2.groups[gC] && !!E2.groups[gB] && Object.keys(E2.groups).length === 1, Object.keys(E2.groups).join(', '));
+    const T2e = RZ.buildGroupTable(KEY, { dir: e, rIp: 1, rOop: 0.88, currentRanges: { t1: R2.t1.flop.ranges }, onlyCurrent: true });
+    check('excludeGroups: the kept group blends as before, alpha 0.5 accepted', close(E2.groups[gB].BTN[0], E1.groups[gB].BTN[0] + 0.5 * (T2e.groups[gB].BTN[0] - E1.groups[gB].BTN[0])) && E2.damped.alpha === 0.5 && E2.damped.parent === E1.version);
+    check('excludeGroups: measured RFI = solve of T_k over D_{k-1} without the group', sameRfi(re.rfi.measured, await solveRfi(RZ.dampGroupTables(RZ.withoutGroups(E1, [gC]), T2e, 1))));
+    check('withoutGroups: same object when nothing to drop, new version and no group otherwise', RZ.withoutGroups(E1, ['4BP CO vs HJ']) === E1 && RZ.withoutGroups(E1, []) === E1 && RZ.withoutGroups(null, [gC]) === null
+      && RZ.withoutGroups(E1, [gC]).version !== E1.version && !RZ.withoutGroups(E1, [gC]).groups[gC] && !!E1.groups[gC]);
+  }
+
   // ---- never overwrites ----
   check('never overwrites: a stale plan is refused by the parent check', await rejects(() => run(d, { version: prev.version, round: 1 }, { terminals: R2 }), /plan used/));
   {

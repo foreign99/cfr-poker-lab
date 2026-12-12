@@ -157,19 +157,23 @@ async function runDamp(o) {
   const estimator = estimatorOf(o.estimator);
   const shrink = shrinkOf(o.shrink);
   const payoff = sp.P.payoff === 'linear' ? 'linear' : 'share', guard = guardOf(o.floorGuard);
-  const prev = RZ.loadDampedTable(key, { dir });
+  // excludeGroups (the plan's): left out of the round. They are dropped from the previous table before the blend, so the new damped
+  // table does not carry them on (a group only in D_{k-1} is otherwise kept), and from T_k in case old samples of theirs match.
+  const exclude = o.excludeGroups || [];
+  const prevFile = RZ.loadDampedTable(key, { dir });
+  const prev = RZ.withoutGroups(prevFile, exclude);
   if (prev && JSON.stringify(shrinkOf(prev.shrink)) !== JSON.stringify(shrink) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses the ${S.describe(shrinkOf(prev.shrink))} shrink, this round ${S.describe(shrink)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && (prev.payoff || 'share') !== payoff && alpha !== 1) throw refuse(`the newest damped table in ${dir} comes from ${prev.payoff || 'share'} payoff rounds, this round uses ${payoff}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && JSON.stringify(guardOf(prev.floorGuard)) !== JSON.stringify(guard) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses floor guard ${G.describe(guardOf(prev.floorGuard))}, this round ${G.describe(guard)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && !B.sameEstimator(prev.estimator, estimator)) throw refuse(`the newest damped table in ${dir} uses the ${B.describe(estimatorOf(prev.estimator))} estimator, this round ${B.describe(estimator)}: refusing to blend (use --reseed to start a new seed); nothing written`);
   if (o.parent.round > 0) {
-    if (!prev || prev.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prev ? prev.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
+    if (!prevFile || prevFile.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prevFile ? prevFile.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
   } else if (prev) throw refuse(`${dir} has damped table r${two(prev.damped.round)} but the plan used none: nothing written`);
   const cov = coverageOf(key, o.terminals, o.flops, dir, payoff);
   if (cov.coverage < minCoverage) throw refuse(`coverage ${cov.coverage} (${cov.have} of ${cov.want} samples with the round's ranges) is below ${minCoverage}: nothing written`);
   const currentRanges = Object.fromEntries(Object.entries(o.terminals).map(([k, t]) => [k, t.flop ? t.flop.ranges : t.ranges]));
   // mixK: the plan's (from its flop set), so m = n / (n + mixK) can stay at its 20-flop value with a larger set. Absent: the default.
-  const T = RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator, ...(o.mixK !== undefined ? { mixK: Number(o.mixK) } : {}), ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) });
+  const T = RZ.withoutGroups(RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator, ...(o.mixK !== undefined ? { mixK: Number(o.mixK) } : {}), ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) }), exclude);
   if (!T || !Object.keys(T.groups).length) throw refuse('no samples with the round\'s ranges: nothing written');
   const round = prev ? prev.damped.round + 1 : 1;
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
@@ -384,6 +388,7 @@ async function main() {
     // A weighted flop set is balanced only when every board is there: its rounds need full coverage unless --minCoverage says otherwise.
     minCoverage: arg('minCoverage') !== undefined ? arg('minCoverage') : plan.flopWeights ? 1 : undefined, iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg),
     ...(plan.mixK !== undefined ? { mixK: plan.mixK } : {}), ...(plan.shrink ? { shrink: plan.shrink } : {}), ...(plan.floorGuard ? { floorGuard: plan.floorGuard } : {}),
+    ...(plan.excludeGroups && plan.excludeGroups.length ? { excludeGroups: plan.excludeGroups } : {}),
     ...(arg('fresh-out-of-range') ? { freshOutOfRange: true, floor: plan.floor || 0 } : {}) });
 }
 

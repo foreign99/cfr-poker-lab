@@ -101,7 +101,11 @@ const OPT = {
   floor: Number(opt('floor', 0)),
   flopSet: opt('flopSet', null),
   floorGuard: opt('floorGuard', null),
+  // Groups left out of the round: not planned, not solved, not in the table its preflop solves use (flat R there), and dropped from
+  // the damped table the round writes (tools/damp-table.js). A preset's list, or --excludeGroups "a,b". Default none.
+  excludeGroups: (() => { const x = opt('excludeGroups', []); return (Array.isArray(x) ? x : String(x).split(',')).map((s) => String(s).trim()).filter(Boolean); })(),
 };
+if (OPT.group && OPT.group.some((g) => OPT.excludeGroups.includes(g))) { console.error(`--group names excluded group(s): ${OPT.group.filter((g) => OPT.excludeGroups.includes(g)).join(', ')}`); process.exit(1); }
 if (!(OPT.floor >= 0 && OPT.floor < 0.05)) { console.error('--floor must be at least 0 and below 0.05'); process.exit(1); }
 if (OPT.plan || OPT.jobs) OPT.rounds = 1;
 // Named flop set: its boards and weights. A --flops that does not match the set's size is refused (it would name another set).
@@ -125,6 +129,15 @@ function summary(sol, label) {
   const r = six.rfi(sol);
   const rfi = Object.keys(r).map((pos) => `${pos} ${r[pos].toFixed(1)}%`);
   log(`${label}: RFI ${rfi.join(', ')} | exploitability ${sol.stats.exploitabilityPctPot.toFixed(3)}% pot | ${sol.stats.realization}`);
+}
+
+// Options for a preflop solve: with excluded groups in the calibrated table, that table without them (lib/realization.js
+// withoutGroups). Otherwise none, so the engine loads its table as before.
+function solveOpts(base) {
+  if (base !== 'calibrated' || !OPT.excludeGroups.length) return {};
+  const t = six.loadTable({ ...P0, realization: 'calibrated' });
+  const r = RZ.withoutGroups(t, OPT.excludeGroups);
+  return r === t ? {} : { table: r };
 }
 
 // The table a calibrated preflop solve of this spot uses: { version, round } (round 0: no damped table), or null (flat).
@@ -238,14 +251,15 @@ async function runShard() {
     // --budgetMin resumes with the samples it saved. Later rounds use the calibrated solve (new ranges, new samples).
     const base = round === 1 && OPT.start !== 'calibrated' ? 'flat' : 'calibrated';
     const solveSpot = { ...spot, iterations: OPT.iterations, realization: base };
-    const sol = assertFullSolve(await six.solve(solveSpot, () => {}), solveSpot, `round ${round} preflop (${base})`);
+    const sol = assertFullSolve(await six.solve(solveSpot, () => {}, solveOpts(base)), solveSpot, `round ${round} preflop (${base})`);
     summary(sol, `round ${round} preflop (${base})`);
     const parent = tableRef(base);
     const terms = flopTerminals(sol);
     const gm = new Map();
     for (const t of terms) { const g = gm.get(t.group) || { group: t.group, mass: 0, terms: [] }; g.mass += t.mass; g.terms.push(t); gm.set(t.group, g); }
     const all = [...gm.values()].sort((a, b) => b.mass - a.mass);
-    const picked = OPT.group ? OPT.group.map((g) => gm.get(g)).filter(Boolean) : all.slice(0, OPT.groups);
+    const picked = OPT.group ? OPT.group.map((g) => gm.get(g)).filter(Boolean) : all.filter((g) => !OPT.excludeGroups.includes(g.group)).slice(0, OPT.groups);
+    if (OPT.excludeGroups.length) log(`excluded group(s), flat R: ${OPT.excludeGroups.join(', ')}`);
     if (OPT.group && picked.length !== OPT.group.length) log(`unknown group(s): ${OPT.group.filter((g) => !gm.has(g)).join(', ')}`);
     const total = all.reduce((s, g) => s + g.mass, 0);
     log(`round ${round}: ${all.length} groups, heads-up flop reach ${(100 * total).toFixed(1)}% of deals; picked ${picked.length} (${(100 * picked.reduce((s, g) => s + g.mass, 0)).toFixed(1)}%):`);
@@ -280,6 +294,7 @@ async function runShard() {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { group: t.group, name: t.name, mass: t.mass, flop: t.flop }]));
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
         done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), ...(OPT.floor > 0 ? { floor: OPT.floor } : {}),
+        ...(OPT.excludeGroups.length ? { excludeGroups: OPT.excludeGroups } : {}),
         ...(P0.payoff ? { payoff: P0.payoff } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}),
         ...(SET ? { flopSet: SET.name, flopWeights: SET.weights, ...(SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET.shrink ? { shrink: SET.shrink } : {}) } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));
@@ -313,13 +328,13 @@ async function runShard() {
     if (skipped) { stopped = true; break; }
     if (OPT.damp !== null) {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { flop: t.flop }]));
-      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, iterations: OPT.iterations, estimator: OPT.estimator, ...(SET && SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET && SET.shrink ? { shrink: SET.shrink } : {}), ...(SET ? { minCoverage: 1 } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}) });
+      const r = await runDamp({ spot, spotKey: KEY, terminals, flops, parent, dir: RZ.SAMPLES_DIR, alpha: OPT.damp, ...(OPT.excludeGroups.length ? { excludeGroups: OPT.excludeGroups } : {}), iterations: OPT.iterations, estimator: OPT.estimator, ...(SET && SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET && SET.shrink ? { shrink: SET.shrink } : {}), ...(SET ? { minCoverage: 1 } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}) });
       log(`round ${round}: damped table r${String(r.round).padStart(2, '0')} saved, ${r.file}`);
     }
   }
   if (!OPT.dry && !stopped && !OPT.shard) {
     const finalSpot = { ...spot, iterations: OPT.iterations };
-    summary(assertFullSolve(await six.solve(finalSpot, () => {}), finalSpot, 'final preflop (calibrated)'), 'final preflop (calibrated)');
+    summary(assertFullSolve(await six.solve(finalSpot, () => {}, solveOpts('calibrated')), finalSpot, 'final preflop (calibrated)'), 'final preflop (calibrated)');
   }
   log(`done in ${((Date.now() - tStart) / 60e3).toFixed(1)} min`);
   process.exit(0);
