@@ -130,6 +130,12 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- excludeGroups: only the two flopset2 linear presets use it ----
+for (const [name, p] of Object.entries(calPresets)) {
+  if (p.excludeGroups === undefined) continue;
+  check(`${name}: excludeGroups only on the flopset2 linear presets`, /^rake5-open-2\.5bb-flopset2-lin(-holdout)?$/.test(name));
+}
+
 // ---- the flopset2 pass from r04: linear payoff, floor guard and the four-bet pot groups, on the same spot keys ----
 {
   const G = require('../lib/realization-guard');
@@ -146,10 +152,18 @@ for (const [name, p] of Object.entries(calPresets)) {
     check(`${name}: estimator, iterations and flop set as ${baseName}`, p.estimator === b.estimator && p.iterations === b.iterations && p.flopSet === b.flopSet);
     let spec = null; try { spec = G.guardSpec(p.floorGuard); } catch (e) { /* reported below */ }
     check(`${name}: floor guard discount k 0.87`, !!spec && spec.name === 'discount' && spec.k === 0.87);
+    // From r05: the 10 four-bet groups with zero reach (cold four-bets and squeezes) are excluded, the 5 with reach stay.
     const groups = String(p.group).split(',');
-    const four = T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group && n.group.startsWith('4BP')).map((n) => n.group);
-    const want = new Set([...String(b.group).split(','), ...four]);
-    check(`${name}: the 30 groups of ${baseName} plus all 15 four-bet pot groups of the tree, each once`, new Set(four).size === 15 && groups.length === 45 && new Set(groups).size === 45 && groups.every((g) => want.has(g)) && want.size === 45, `${groups.length} groups`);
+    const four = [...new Set(T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group && n.group.startsWith('4BP')).map((n) => n.group))];
+    const REACHED = ['4BP BB vs SB', '4BP BTN vs BB', '4BP CO vs BB', '4BP HJ vs BB', '4BP UTG vs BB'];
+    const ZERO = ['4BP BTN vs CO', '4BP BTN vs HJ', '4BP BTN vs SB', '4BP BTN vs UTG', '4BP CO vs HJ', '4BP CO vs SB', '4BP CO vs UTG', '4BP HJ vs SB', '4BP HJ vs UTG', '4BP UTG vs SB'];
+    const want = new Set([...String(b.group).split(','), ...REACHED]);
+    check(`${name}: the tree has 15 four-bet groups, the 5 reached plus the 10 zero-reach ones`, four.length === 15 && [...REACHED, ...ZERO].every((g) => four.includes(g)));
+    check(`${name}: the 30 groups of ${baseName} plus the 5 reached four-bet groups, each once (35)`, groups.length === 35 && new Set(groups).size === 35 && groups.every((g) => want.has(g)) && want.size === 35, `${groups.length} groups`);
+    const ex = p.excludeGroups || [];
+    check(`${name}: excludeGroups is exactly the 10 zero-reach four-bet groups`, Array.isArray(ex) && ex.length === 10 && new Set(ex).size === 10 && ZERO.every((g) => ex.includes(g)), JSON.stringify(ex));
+    check(`${name}: no excluded group is planned`, !groups.some((g) => ex.includes(g)));
+    check(`${name}: 35 groups x 39 flops = 1,365 jobs, 1,755 minus 10 x 39`, groups.length * 39 === 1365 && 1755 - 10 * 39 === 1365);
     check(`${name}: no floor in the preset (the workflow input sets it)`, p.floor === undefined);
   }
 }
