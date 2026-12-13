@@ -23,6 +23,8 @@
 // usage: node stop-rule.js <realization-samples dir> <round> [--preset rake5-open-2.5bb-flopset2] [--engine <worktree>] [--threads 4]
 //        [--out <dir>] [--no-solve] [--against-parent]   (--no-solve: steps 0 and A only, for a round whose look-ahead is not needed)
 // exit 0 = round passes, 2 = round fails (continue), 1 = alarm (bookkeeping fault; stop the pass and report)
+// v2: stop-v2.js is evaluated on the same rows (needs stop-r(k-1) and stop-r(k-2) under --out for V3 and V4) and written as res.v2.
+// It is a proposal reported alongside; the verdict, the overshoot flag and the exit code above stay those of this rule.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const a = process.argv.slice(2);
 const get = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; };
@@ -43,6 +45,7 @@ const { COMBOS, className } = require(ENG + '/lib/equity');
 const two = (n) => String(n).padStart(2, '0');
 const POS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 const SHARE_LIMIT = 2.0, RFI_LIMIT = 0.5, Z_ALL = 1.0, Z_MAX = 2.5, SAME_MAX = 36, POS_MIN = 23, POS_MAX = 37, ALT_MAX = 22, FLIP_MIN = 3;
+const V2 = require('./stop-v2.js'), V2_FIRST_OUT_OF_SAMPLE = 10; // v2 constants were fixed from r06 to r09, so r10 is its first unseen round
 
 const preset = JSON.parse(fs.readFileSync(ENG + '/tools/presets.json', 'utf8'))['sixmax-calibration'][PRESET];
 if (!preset) throw new Error(`unknown preset ${PRESET}`);
@@ -198,8 +201,14 @@ async function solveTable(table, tag) {
   // r02 (fresh) and r03 (shrink switch) are jump rounds; their files predate the field.
   const prevJump = !prev || (prev.jump !== undefined ? prev.jump : prev.round <= 3);
   const converged = round >= 4 && pass && !jump && !!prev && prev.pass === true && !prevJump;
+  // v2 (proposal, stop-rule-v2-proposal.md): reported next to this rule, never changes the verdict or the exit code.
+  const prev2File = path.join(out, `stop-r${two(round - 2)}.json`);
+  const prev2 = fs.existsSync(prev2File) ? JSON.parse(fs.readFileSync(prev2File, 'utf8')) : null;
+  const v2 = V2.evaluate({ k: lag, p1: prev ? prev.lag.rows : null, p2: prev2 ? prev2.lag.rows : null, look, alpha: Dk.d.alpha, alarms });
+  const v2PrevPass = !!(prev && prev.v2 && prev.v2.pass);
+  v2.converged = round >= 4 && v2.pass && !jump && v2PrevPass && !prevJump && prev.alpha === Dk.d.alpha && round - 1 >= V2_FIRST_OUT_OF_SAMPLE;
   const res = { spotKey: KEY, preset: PRESET, round, againstParent, alpha: Dk.d.alpha, payoff: PAYOFF, floorGuard: GUARD, jump, newGroups, excludedGroups: EXCL, flopSet: SET ? SET.name : null, samples: sam.length, dkRebuiltIdentical: same, alarms,
-    lag: lagRes, lookAhead: look, pass, overshoot, converged, limits: { SHARE_LIMIT, RFI_LIMIT, Z_ALL, Z_MAX, ...L, FLIP_MIN, old60: { SAME_MAX, POS_MIN, POS_MAX, ALT_MAX } } };
+    lag: lagRes, lookAhead: look, pass, overshoot, converged, v2, limits: { SHARE_LIMIT, RFI_LIMIT, Z_ALL, Z_MAX, ...L, FLIP_MIN, old60: { SAME_MAX, POS_MIN, POS_MAX, ALT_MAX } } };
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, `stop-r${two(round)}.json`), JSON.stringify(res, null, 1));
   console.log(`r${two(round)} ${KEY} alpha ${Dk.d.alpha} payoff ${PAYOFF}${GUARD ? ' guard ' + JSON.stringify(GUARD) : ''}${jump ? ' (jump round)' : ''}: ${sam.length} samples; D_k rebuilt from T_k: ${same ? 'identical' : 'DIFFERS'}${newGroups.length ? `; ${newGroups.length} new groups` : ''}`);
@@ -210,6 +219,8 @@ async function solveTable(table, tag) {
     console.log(`B look-ahead: largest share gap ${look.maxShareGap.toFixed(2)} (${look.gaps[0].chart} ${look.gaps[0].action} ${look.gaps[0].damped} -> ${look.gaps[0].measured}), RFI gap ${JSON.stringify(look.rfiGap)}, ${look.overGap1} actions over 1 point -> ${look.pass ? 'pass' : 'fail'}`);
     for (const g of look.gaps.slice(1, 6)) console.log(`   ${g.chart} ${g.action}: ${g.damped} -> ${g.measured} (${g.gap})`);
   } else console.log('B look-ahead: not solved (--no-solve)');
+  console.log(V2.line(v2) + (v2.converged ? '; v2 CONVERGED' : ''));
+  if (v2.B2) console.log(`   B2 largest: ${v2.B2.worst.slice(0, 3).map((x) => `${x.chart} ${x.action} ${x.gap} (limit ${x.limit})`).join('; ')}; RFI ${v2.B2.rfi.map((x) => `${x.seat} ${x.gap}/${x.limit}`).join(' ')}`);
   if (alarms.length) console.log('ALARM: ' + alarms.join('; '));
   console.log(`round ${pass ? 'passes' : 'does not pass'}${overshoot ? '; OVERSHOOT: next round alpha 0.35' : ''}${converged ? '; CONVERGED (two passing rounds in a row)' : ''}`);
   process.exit(alarms.length ? 1 : pass ? 0 : 2);
