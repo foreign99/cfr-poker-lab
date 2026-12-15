@@ -30,9 +30,23 @@
         "publish": "true",
         "tag": "queue-test"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-15T15:49:04.516Z",
-      "alphaUsed": "1"
+      "alphaUsed": "1",
+      "runId": "49580918150",
+      "finishedAt": "2026-12-15T15:55:55.904Z",
+      "result": {
+        "round": 1,
+        "table": "damped-r01-7c5917bac6ee",
+        "failures": [],
+        "stopApplicable": false,
+        "stopExit": null,
+        "pass": null,
+        "v2Pass": null,
+        "overshoot": false,
+        "jump": false,
+        "alpha": 1
+      }
     },
     {
       "id": "test-2",
@@ -54,7 +68,10 @@
         "fresh": "false",
         "publish": "true",
         "tag": "queue-test"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-15T15:55:55.904Z",
+      "alphaUsed": "0.5"
     }
   ]
 }
