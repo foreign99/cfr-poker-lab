@@ -133,7 +133,23 @@ for (const [name, p] of Object.entries(calPresets)) {
 // ---- excludeGroups: only the two flopset2 linear presets use it ----
 for (const [name, p] of Object.entries(calPresets)) {
   if (p.excludeGroups === undefined) continue;
-  check(`${name}: excludeGroups only on the flopset2 linear presets`, /^rake5-open-2\.5bb-flopset2-lin(-holdout)?$/.test(name));
+  check(`${name}: excludeGroups only on the flopset2 linear presets`, /^rake5-open-2\.5bb-flopset2-lin(-holdout|2)?$/.test(name));
+}
+
+// ---- floor guard v2 (tiny threshold): lin2 is lin with only the guard changed; queue-test is a separate data set ----
+{
+  const G = require('../lib/realization-guard');
+  const p = calPresets['rake5-open-2.5bb-flopset2-lin2'], b = calPresets['rake5-open-2.5bb-flopset2-lin'];
+  check('rake5-open-2.5bb-flopset2-lin2: exists', !!p && !!b);
+  if (p && b) {
+    const { floorGuard, title, ...rest } = p, { floorGuard: fb, title: tb, ...restB } = b;
+    check('rake5-open-2.5bb-flopset2-lin2: every field but the title and the guard equal to rake5-open-2.5bb-flopset2-lin (same spot key, groups, excludes)', JSON.stringify(rest) === JSON.stringify(restB));
+    let spec = null; try { spec = G.guardSpec(floorGuard); } catch (e) { /* reported below */ }
+    check('rake5-open-2.5bb-flopset2-lin2: floor guard v2, k 0.87, tiny 0.05 given in the preset', !!spec && spec.version === 2 && spec.k === 0.87 && spec.tiny === 0.05 && floorGuard.tiny === 0.05, JSON.stringify(spec));
+  }
+  const q = calPresets['queue-test'];
+  check('queue-test: exists, its own calSet queue-test, a key used by no other preset', !!q && q.spot.calSet === 'queue-test'
+    && Object.entries(calPresets).every(([n, x]) => n === 'queue-test' || T6.spotKey(T6.normalizeParams(x.spot)) !== T6.spotKey(T6.normalizeParams(q.spot))), q ? T6.spotKey(T6.normalizeParams(q.spot)) : '');
 }
 
 // ---- the flopset2 pass from r04: linear payoff, floor guard and the four-bet pot groups, on the same spot keys ----
