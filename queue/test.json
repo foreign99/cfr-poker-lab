@@ -69,9 +69,23 @@
         "publish": "true",
         "tag": "queue-test"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-15T15:55:55.904Z",
-      "alphaUsed": "0.5"
+      "alphaUsed": "0.5",
+      "runId": "49582454129",
+      "finishedAt": "2026-12-15T16:03:43.201Z",
+      "result": {
+        "round": 2,
+        "table": "damped-r02-ac9ce8cfb150",
+        "failures": [],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": false,
+        "jump": false,
+        "alpha": 0.5
+      }
     }
   ]
 }
