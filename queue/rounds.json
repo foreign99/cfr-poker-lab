@@ -1,0 +1,17 @@
+{
+  "name": "flopset2-6max",
+  "about": "Six-player flopset2 rounds after r10 (results/flopset2/QUEUE-PLAN.md). Proposed, not started. Entry 1 is a jump round at alpha 1 from the average of the measured tables of r06 to r10 rebuilt with the floor guard v2; the counting rounds follow. The stop rule of record decides until an independent review accepts v2 (set stopRule to v2 then).",
+  "branch": "queue",
+  "dataTag": "data",
+  "stopRule": "record",
+  "alphaDefault": "0.5",
+  "alphaOnOvershoot": "0.35",
+  "history": "queue/history/6max-ac48f5b1455a",
+  "entries": [
+    { "id": "r12-jump-avg", "counts": false, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "1", "floor": "0.002", "fresh": "false", "publish": "true", "avgStart": "6-10:preset", "tag": "data" } },
+    { "id": "r13", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
+    { "id": "r14", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
+    { "id": "r15", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
+    { "id": "r16", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } }
+  ]
+}
