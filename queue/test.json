@@ -1,0 +1,15 @@
+{
+  "name": "queue-test",
+  "about": "End-to-end test of the queue only: preset queue-test (its own spot key), release tag queue-test, never the release data.",
+  "test": true,
+  "branch": "queue",
+  "dataTag": "queue-test",
+  "stopRule": "record",
+  "alphaDefault": "0.5",
+  "alphaOnOvershoot": "0.35",
+  "history": "queue/history/6max-35d133d2ef28",
+  "entries": [
+    { "id": "test-1", "counts": false, "inputs": { "job": "sixmax-calibration", "preset": "queue-test", "flops": "20", "shards": "2", "threads": "4", "budget": "30", "start": "calibrated", "maxSeconds": "120", "limit": "0", "force": "false", "damp": "true", "alpha": "1", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "queue-test" } },
+    { "id": "test-2", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "queue-test", "flops": "20", "shards": "2", "threads": "4", "budget": "30", "start": "calibrated", "maxSeconds": "120", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "queue-test" } }
+  ]
+}

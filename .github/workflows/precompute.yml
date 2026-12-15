@@ -21,9 +21,9 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: What to compute
+        description: "What to compute. queue: start the round queue named by the input queue (no solve in this run)"
         type: choice
-        options: [flop-report, sixmax-calibration]
+        options: [flop-report, sixmax-calibration, queue]
         default: flop-report
       preset:
         description: "Spot (tools/presets.json). flop-report: hu-100bb-srp, cash100-*, mtt40-*, mtt25-*. sixmax-calibration: cash-100bb-top5, mtt-ante1-co-vs-bb, rake5-open-* (rake5-open-*-3bet: data set threebet-v1, seeded with damp-table.js --seed-table)"
@@ -107,9 +107,25 @@ on:
         type: boolean
         default: false
       publish:
-        description: Replace the assets of the release "data"
+        description: Replace the assets of the release named by the input tag
         type: boolean
         default: true
+      avgStart:
+        description: "With damp: start the round from the averaged measured tables of rounds N-M (tools/avg-start.js), saved as the next damped round. N-M uses each round's floor guard, N-M:preset the preset's. Empty: the newest damped table, as before"
+        type: string
+        default: ""
+      tag:
+        description: "Release that holds the data (read and, with publish, written). data is the real one; the queue test uses queue-test"
+        type: string
+        default: data
+      queue:
+        description: "Round queue file (queue/rounds.json): after the round the checks run and the queue dispatches its next entry. Empty: no checks, no queue"
+        type: string
+        default: ""
+      entry:
+        description: "Queue entry id of this round (set by the queue when it dispatches)"
+        type: string
+        default: ""
   pull_request:
     paths:
       - .github/workflows/precompute.yml
@@ -130,20 +146,28 @@ on:
       - lib/flopset.test.js
       - lib/realization-shrink.js
       - lib/realization-shrink.test.js
+      - lib/realization-guard.js
+      - lib/realization-guard.test.js
+      - tools/avg-start.js
+      - tools/avg-start.test.js
+      - tools/queue/**
+      - queue/**
 
 permissions:
   contents: read
 
-# Two runs of the same input never run at once (the second waits). Pull request smoke runs replace older ones.
+# Two runs of the same input never run at once (the second waits). Pull request smoke runs replace older ones. Every run of the
+# round queue (input queue set) shares one group, so the round a queue job dispatches waits until the run that dispatched it ends.
 concurrency:
-  group: precompute-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}-{2}-{3}', inputs.job, inputs.preset, inputs.flops, inputs.limit) }}
+  group: precompute-${{ github.event_name == 'pull_request' && github.ref || (inputs.queue != '' && 'queue') || format('{0}-{1}-{2}-{3}', inputs.job, inputs.preset, inputs.flops, inputs.limit) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
     name: Plan
+    if: github.event_name == 'pull_request' || inputs.job != 'queue'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       count: ${{ steps.plan.outputs.count }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -156,10 +180,54 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
-        run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
+        env:
+          TAG: ${{ inputs.tag || 'data' }}
+        run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base" --tag "$TAG"
+      # Queue runs only: the hashes of the data the round starts from, for the round checks (files outside the spot key must not change).
+      - name: Hash the data the round starts from
+        if: github.event_name == 'workflow_dispatch' && inputs.queue != '' && !inputs.force
+        run: |
+          mkdir -p work "$RUNNER_TEMP/base"
+          node tools/queue/round-checks.js hash "$RUNNER_TEMP/base" work/base-hashes.txt
+          wc -l work/base-hashes.txt
+      # Averaged start (input avgStart N-M or N-M:preset): the release copies of rounds N..M are unpacked and averaged into the next
+      # damped round of the spot in the downloaded data, so the plan's preflop solve starts from it. The file goes to the plan artifact
+      # (work/avg) for the damp step, which checks that the round's parent is that table.
+      - name: Averaged start table
+        if: github.event_name == 'workflow_dispatch' && inputs.avgStart != ''
+        env:
+          AVG: ${{ inputs.avgStart }}
+          PRESET: ${{ inputs.preset }}
+          TAG: ${{ inputs.tag || 'data' }}
+          JOB: ${{ inputs.job }}
+          START: ${{ inputs.start }}
+          DAMP: ${{ inputs.damp }}
+          FORCE: ${{ inputs.force }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$JOB" != sixmax-calibration ] || [ "$START" != calibrated ] || [ "$DAMP" != true ] || [ "$FORCE" = true ]; then
+            echo "avgStart needs job sixmax-calibration, start calibrated, damp on and force off" >&2; exit 1
+          fi
+          case "$AVG" in
+            *:preset) guard=preset; rounds="${AVG%:preset}" ;;
+            *:rounds) guard=rounds; rounds="${AVG%:rounds}" ;;
+            *) guard=rounds; rounds="$AVG" ;;
+          esac
+          if ! echo "$rounds" | grep -Eq '^[0-9]+-[0-9]+$'; then echo "avgStart must look like 6-10 or 6-10:preset" >&2; exit 1; fi
+          node tools/queue/fetch-rounds.js --preset "$PRESET" --rounds "$rounds" --dest "$RUNNER_TEMP/rounds" --tag "$TAG"
+          dirs=()
+          for k in $(seq "${rounds%-*}" "${rounds#*-}"); do dirs+=(--round-dir "$k=$RUNNER_TEMP/rounds/r$(printf %02d "$k")/realization-samples"); done
+          before=$(find "$RUNNER_TEMP/base/realization-samples" -path '*/damped/r*.json' | sort)
+          node tools/avg-start.js --preset "$PRESET" --guard "$guard" "${dirs[@]}" --into "$RUNNER_TEMP/base/realization-samples" --threads 4
+          new=$(comm -13 <(echo "$before") <(find "$RUNNER_TEMP/base/realization-samples" -path '*/damped/r*.json' | sort))
+          if [ "$(echo "$new" | grep -c .)" != 1 ]; then echo "expected one new damped file, got: $new" >&2; exit 1; fi
+          rel="${new#"$RUNNER_TEMP/base/realization-samples/"}"
+          mkdir -p "work/avg/$(dirname "$rel")"
+          cp "$new" "work/avg/$rel"
+          echo "averaged start table: $rel"
       - name: Plan the missing work
         id: plan
         env:
@@ -198,6 +266,7 @@ jobs:
 
   build:
     name: Build engine
+    if: github.event_name == 'pull_request' || inputs.job != 'queue'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -296,7 +365,9 @@ jobs:
           path: shards
       - name: Download the current data
         if: github.event_name != 'pull_request'
-        run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
+        env:
+          TAG: ${{ inputs.tag || 'data' }}
+        run: node tools/fetch-data.js --dest "$RUNNER_TEMP/base" --tag "$TAG"
       - name: Merge
         run: |
           mkdir -p shards
@@ -319,6 +390,16 @@ jobs:
         with:
           name: plan
           path: work
+      # Averaged start only: the start table the plan used (made in the Plan job, not in the release) goes into the data before the
+      # damp step, which refuses when the newest damped table is not the plan's. Never overwrites a file.
+      - name: Add the averaged start table
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' && inputs.avgStart != '' }}
+        run: |
+          test -d work/avg || { echo "the plan artifact has no averaged start table (work/avg)" >&2; exit 1; }
+          for f in $(cd work/avg && find . -type f -name 'r*.json'); do
+            test ! -e "data/realization-samples/$f" || { echo "data/realization-samples/$f exists" >&2; exit 1; }
+            mkdir -p "$(dirname "data/realization-samples/$f")"; cp "work/avg/$f" "data/realization-samples/$f"; echo "added $f"
+          done
       - name: Damp the realization table
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.damp && inputs.job == 'sixmax-calibration' }}
         env:
@@ -363,12 +444,22 @@ jobs:
         with:
           name: cfr-data
           path: ${{ runner.temp }}/new
+      # The queue test preset must never write the real release.
+      - name: Check the release tag
+        env:
+          TAG: ${{ inputs.tag || 'data' }}
+          PRESET: ${{ inputs.preset }}
+        run: |
+          if [ "$PRESET" = queue-test ] && [ "$TAG" = data ]; then echo "preset queue-test never publishes to the release data" >&2; exit 1; fi
+          echo "publishing to release $TAG"
       # Merge once more with the data as it is now: another run may have published since this run's merge.
       - name: Merge with the latest data
+        env:
+          TAG: ${{ inputs.tag || 'data' }}
         run: |
           mkdir -p "$RUNNER_TEMP/run"
           tar -xzf "$RUNNER_TEMP/new/cfr-data.tar.gz" -C "$RUNNER_TEMP/run"
-          node tools/fetch-data.js --dest "$RUNNER_TEMP/base"
+          node tools/fetch-data.js --dest "$RUNNER_TEMP/base" --tag "$TAG"
           node tools/merge-data.js --out data --base "$RUNNER_TEMP/base" "$RUNNER_TEMP/run"
           mkdir -p data/reports data/realization-samples dist
           tar -czf dist/cfr-data.tar.gz -C data reports realization-samples
@@ -378,14 +469,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || 'data' }}
         run: |
           notes=$(node tools/merge-data.js --notes dist/manifest.json)
-          if ! gh release view data > /dev/null 2>&1; then
-            gh release create data --title "Precomputed data" --notes "$notes" --latest=false --target "$GITHUB_SHA"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            title="Precomputed data"; [ "$TAG" = data ] || title="$title ($TAG)"
+            gh release create "$TAG" --title "$title" --notes "$notes" --latest=false --target "$GITHUB_SHA"
           else
-            gh release edit data --notes "$notes"
+            gh release edit "$TAG" --notes "$notes"
           fi
-          gh release upload data dist/cfr-data.tar.gz "dist/cfr-data-run${GITHUB_RUN_NUMBER}.tar.gz" dist/manifest.json --clobber
+          gh release upload "$TAG" dist/cfr-data.tar.gz "dist/cfr-data-run${GITHUB_RUN_NUMBER}.tar.gz" dist/manifest.json --clobber
+      # Queue runs: exactly what was uploaded, for the round checks (they read this, not a download of the release).
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.queue != '' }}
+        with:
+          name: cfr-data-published
+          path: |
+            dist/cfr-data.tar.gz
+            dist/manifest.json
+          if-no-files-found: error
+          retention-days: 7
       # The live page copies the data at build time: build it again. A fork has no live page.
       - name: Rebuild GitHub Pages
         if: github.repository == 'mortennordbye/cfr-poker-lab'
@@ -394,3 +497,124 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
         run: gh workflow run pages.yml --ref "$BRANCH"
+
+  # Queue runs (input queue set): the after-round checks on the data this run produced. With publish on they read the artifact
+  # cfr-data-published (exactly what was uploaded to the release), with publish off the merge artifact cfr-data. They never download
+  # the release, whose name URL can serve the previous assets for some minutes after a publish (tools/queue/wait-served.js).
+  # tools/queue/round-checks.js: stage results, floor check since the run was created, stop rule of record and v2, hashes outside the
+  # spot key against the data the round started from. Results go to the job summary and the artifact round-checks.
+  checks:
+    name: Round checks
+    needs: [plan, build, shard, merge, publish]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.queue != '' && inputs.job == 'sixmax-calibration' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: plan
+          path: work
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.publish }}
+        continue-on-error: true
+        with:
+          name: cfr-data-published
+          path: ${{ runner.temp }}/new
+      - uses: actions/download-artifact@v8
+        if: ${{ !inputs.publish }}
+        continue-on-error: true
+        with:
+          name: cfr-data
+          path: ${{ runner.temp }}/new
+      - name: Run the checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          PRESET: ${{ inputs.preset }}
+          FLOOR: ${{ inputs.floor }}
+          PUBLISH: ${{ inputs.publish }}
+          QUEUE: ${{ inputs.queue }}
+          STAGES: '{"plan":"${{ needs.plan.result }}","build":"${{ needs.build.result }}","shard":"${{ needs.shard.result }}","merge":"${{ needs.merge.result }}","publish":"${{ needs.publish.result }}"}'
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" checks
+          if [ -f "$RUNNER_TEMP/new/cfr-data.tar.gz" ]; then tar -xzf "$RUNNER_TEMP/new/cfr-data.tar.gz" -C "$RUNNER_TEMP/data"; fi
+          since=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .created_at)
+          hist=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).history)' "$QUEUE")
+          node tools/queue/round-checks.js check --data "$RUNNER_TEMP/data" --plan work/t1/plan.json --base-hashes work/base-hashes.txt \
+            --preset "$PRESET" --floor "$FLOOR" --since "$since" --stages "$STAGES" --publish "$PUBLISH" --history "$hist" --out checks --threads 4
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: round-checks
+          path: checks
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The round queue (QUEUE-PLAN.md, tools/queue/queue-job.sh). After a queue round: records the round's result in the queue file and
+  # decides; with job queue: starts the queue. A dispatch is refused when another Precompute run is queued or in progress; before it the
+  # release assets the next round starts from are backed up (artifact release-backup, by asset id) and the job waits until the
+  # release name URL serves them. Then it commits the queue file to the branch and dispatches the next entry with workflow_dispatch
+  # (allowed for this token; the dispatched run joins the concurrency group above and waits for this run to end). On a stop, a
+  # convergence or the end of the queue it opens an issue instead.
+  queue:
+    name: Queue
+    needs: [checks]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.queue != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      JOB: ${{ inputs.job }}
+      QUEUE: ${{ inputs.queue }}
+      ENTRY: ${{ inputs.entry }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.job == 'sixmax-calibration' }}
+        continue-on-error: true
+        with:
+          name: round-checks
+          path: checks
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.job == 'sixmax-calibration' && inputs.publish }}
+        continue-on-error: true
+        with:
+          name: cfr-data-published
+          path: ${{ runner.temp }}/published
+      - name: Decide
+        env:
+          PUBLISHED: ${{ runner.temp }}/published
+        run: bash tools/queue/queue-job.sh decide
+      - uses: actions/upload-artifact@v7
+        if: ${{ hashFiles('backup/cfr-data.tar.gz') != '' }}
+        with:
+          name: release-backup
+          path: backup
+          if-no-files-found: error
+          retention-days: 30
+      - name: Commit, then dispatch or open an issue
+        run: bash tools/queue/queue-job.sh finish
