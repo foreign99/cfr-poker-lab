@@ -9,7 +9,52 @@
   "alphaOnOvershoot": "0.35",
   "history": "queue/history/6max-35d133d2ef28",
   "entries": [
-    { "id": "test-1", "counts": false, "inputs": { "job": "sixmax-calibration", "preset": "queue-test", "flops": "20", "shards": "2", "threads": "4", "budget": "30", "start": "calibrated", "maxSeconds": "120", "limit": "0", "force": "false", "damp": "true", "alpha": "1", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "queue-test" } },
-    { "id": "test-2", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "queue-test", "flops": "20", "shards": "2", "threads": "4", "budget": "30", "start": "calibrated", "maxSeconds": "120", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "queue-test" } }
+    {
+      "id": "test-1",
+      "counts": false,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "queue-test",
+        "flops": "20",
+        "shards": "2",
+        "threads": "4",
+        "budget": "30",
+        "start": "calibrated",
+        "maxSeconds": "120",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "1",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "queue-test"
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-15T15:49:04.516Z",
+      "alphaUsed": "1"
+    },
+    {
+      "id": "test-2",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "queue-test",
+        "flops": "20",
+        "shards": "2",
+        "threads": "4",
+        "budget": "30",
+        "start": "calibrated",
+        "maxSeconds": "120",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "auto",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "queue-test"
+      }
+    }
   ]
 }
