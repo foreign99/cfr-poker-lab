@@ -30,9 +30,28 @@
         "publish": "true",
         "tag": "queue-test"
       },
-      "status": "dispatched",
+      "status": "failed",
       "dispatchedAt": "2026-12-15T16:04:42.430Z",
-      "alphaUsed": "0.5"
+      "alphaUsed": "0.5",
+      "runId": "49584408071",
+      "finishedAt": "2026-12-15T16:05:49.791Z",
+      "result": {
+        "table": null,
+        "failures": [
+          "stage plan: failure",
+          "stage shard: skipped",
+          "stage merge: skipped",
+          "stage publish: skipped (publish was requested)",
+          "no data from the run (merge or publish artifact missing)"
+        ],
+        "stopApplicable": false,
+        "stopExit": null,
+        "pass": null,
+        "v2Pass": null,
+        "overshoot": false,
+        "jump": false,
+        "alpha": null
+      }
     },
     {
       "id": "test-fail-2",
