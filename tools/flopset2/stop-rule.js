@@ -55,7 +55,9 @@ const groupsWanted = preset.group.split(',').map((g) => g.trim());
 const alarms = [];
 const readD = (n) => { const f = path.join(dir, KEY, 'damped', `r${two(n)}.json`); const t = fs.readFileSync(f, 'utf8'); return { text: t, d: JSON.parse(t) }; };
 const Dk = readD(round), Dp = readD(round - 1);
-const verOf = (x, n) => `damped-r${two(n)}-${crypto.createHash('sha1').update(x.text).digest('hex').slice(0, 12)}`;
+// The engine's version of a damped file (an averaged start table from tools/avg-start.js has the suffix -avgNNtoMM). An engine
+// without dampedVersion (before the queue branch) uses the plain form, which is what it wrote.
+const verOf = (x, n) => (RZ.dampedVersion ? RZ.dampedVersion(x.text, n, x.d) : `damped-r${two(n)}-${crypto.createHash('sha1').update(x.text).digest('hex').slice(0, 12)}`);
 if (Dk.d.parent !== verOf(Dp, round - 1)) alarms.push(`r${two(round)} parent ${Dk.d.parent}, expected ${verOf(Dp, round - 1)}`);
 
 // ---- 0. the round's samples ----
@@ -64,8 +66,9 @@ const bname = (s) => (s.board.join ? s.board.join('') : String(s.board));
 const PAYOFF = Dk.d.payoff === 'linear' ? 'linear' : 'share', GUARD = Dk.d.floorGuard || null;
 if ((P.payoff === 'linear' ? 'linear' : 'share') !== PAYOFF) alarms.push(`preset ${PRESET} payoff ${P.payoff || 'share'}, D_k payoff ${PAYOFF}`);
 const sig = (d) => JSON.stringify([d.payoff === 'linear' ? 'linear' : 'share', d.floorGuard || null, d.shrink || null, Object.keys(d.groups).sort()]);
-// jump round: payoff, guard, shrink or group set differs from D_{k-1}. It can pass, but never counts toward convergence.
-const jump = sig(Dk.d) !== sig(Dp.d);
+// jump round: payoff, guard, shrink or group set differs from D_{k-1}, or D_{k-1} is an averaged start table (tools/avg-start.js).
+// It can pass, but never counts toward convergence.
+const jump = sig(Dk.d) !== sig(Dp.d) || !!Dp.d.average;
 const sam = RZ.loadSamples(KEY, { dir }).filter((s) => s.group && Date.parse(s.createdAt) > Date.parse(Dp.d.createdAt) && (s.payoff || 'share') === PAYOFF);
 const byGroup = new Map();
 for (const s of sam) { if (!byGroup.has(s.group)) byGroup.set(s.group, []); byGroup.get(s.group).push(s); }
