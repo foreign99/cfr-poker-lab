@@ -8,10 +8,119 @@
   "alphaOnOvershoot": "0.35",
   "history": "queue/history/6max-ac48f5b1455a",
   "entries": [
-    { "id": "r12-jump-avg", "counts": false, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "1", "floor": "0.002", "fresh": "false", "publish": "true", "avgStart": "6-10:preset", "tag": "data" } },
-    { "id": "r13", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
-    { "id": "r14", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
-    { "id": "r15", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } },
-    { "id": "r16", "counts": true, "inputs": { "job": "sixmax-calibration", "preset": "rake5-open-2.5bb-flopset2-lin2", "flops": "39", "shards": "20", "threads": "4", "budget": "320", "start": "calibrated", "maxSeconds": "1500", "limit": "0", "force": "false", "damp": "true", "alpha": "auto", "floor": "0.002", "fresh": "false", "publish": "true", "tag": "data" } }
+    {
+      "id": "r12-jump-avg",
+      "counts": false,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "1",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "avgStart": "6-10:preset",
+        "tag": "data"
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-17T01:58:25.330Z",
+      "alphaUsed": "1"
+    },
+    {
+      "id": "r13",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "auto",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "r14",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "auto",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "r15",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "auto",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "r16",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "auto",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    }
   ]
 }
