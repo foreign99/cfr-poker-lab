@@ -69,9 +69,23 @@
         "publish": "true",
         "tag": "data"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-17T07:00:03.280Z",
-      "alphaUsed": "0.5"
+      "alphaUsed": "0.5",
+      "runId": "49996753964",
+      "finishedAt": "2026-12-17T11:58:20.099Z",
+      "result": {
+        "round": 13,
+        "table": "damped-r13-49c9401f96e7",
+        "failures": [],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": false,
+        "jump": false,
+        "alpha": 0.5
+      }
     },
     {
       "id": "r14",
@@ -93,7 +107,10 @@
         "fresh": "false",
         "publish": "true",
         "tag": "data"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-17T11:58:20.099Z",
+      "alphaUsed": "0.5"
     },
     {
       "id": "r15",
