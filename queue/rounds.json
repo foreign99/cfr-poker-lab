@@ -186,9 +186,23 @@
         "publish": "true",
         "tag": "data"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-17T21:58:45.403Z",
-      "alphaUsed": "0.35"
+      "alphaUsed": "0.35",
+      "runId": "50167633092",
+      "finishedAt": "2026-12-18T02:51:37.508Z",
+      "result": {
+        "round": 16,
+        "table": "damped-r16-342e25c8b7bf",
+        "failures": [],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": true,
+        "jump": false,
+        "alpha": 0.35
+      }
     }
   ]
 }
