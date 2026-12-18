@@ -224,7 +224,10 @@
         "fresh": "false",
         "publish": "true",
         "tag": "data"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-18T14:54:39.272Z",
+      "alphaUsed": "0.35"
     },
     {
       "id": "r18",
