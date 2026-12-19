@@ -30,9 +30,23 @@
         "tag": "data",
         "avgStart": "16-21:preset"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-19T15:48:05.757Z",
-      "alphaUsed": "1"
+      "alphaUsed": "1",
+      "runId": "50507014788",
+      "finishedAt": "2026-12-19T20:39:09.735Z",
+      "result": {
+        "round": 23,
+        "table": "damped-r23-2ddf13bbe1c4",
+        "failures": [],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": false,
+        "jump": true,
+        "alpha": 1
+      }
     },
     {
       "id": "k093-c1",
@@ -54,7 +68,10 @@
         "fresh": "false",
         "publish": "true",
         "tag": "data"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-19T20:39:09.735Z",
+      "alphaUsed": "0.35"
     },
     {
       "id": "k093-c2",
