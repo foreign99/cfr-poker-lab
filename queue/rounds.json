@@ -320,6 +320,50 @@
         "jump": false,
         "alpha": 0.35
       }
+    },
+    {
+      "id": "r20",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "r21",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
     }
   ]
 }
