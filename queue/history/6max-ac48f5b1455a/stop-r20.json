@@ -1,0 +1,1767 @@
+{
+ "spotKey": "6max-ac48f5b1455a",
+ "preset": "rake5-open-2.5bb-flopset2-lin2",
+ "round": 20,
+ "againstParent": false,
+ "alpha": 0.35,
+ "payoff": "linear",
+ "floorGuard": {
+  "name": "discount",
+  "version": 2,
+  "k": 0.87,
+  "tiny": 0.05
+ },
+ "jump": false,
+ "newGroups": [],
+ "excludedGroups": [
+  "4BP BTN vs CO",
+  "4BP BTN vs HJ",
+  "4BP BTN vs SB",
+  "4BP BTN vs UTG",
+  "4BP CO vs HJ",
+  "4BP CO vs SB",
+  "4BP CO vs UTG",
+  "4BP HJ vs SB",
+  "4BP HJ vs UTG",
+  "4BP UTG vs SB"
+ ],
+ "flopSet": "flopset2-a39",
+ "samples": 1365,
+ "dkRebuiltIdentical": true,
+ "alarms": [],
+ "lag": {
+  "groupSeats": 70,
+  "withinOneSe": 63,
+  "maxAbsZ": 1.97,
+  "positive": 33,
+  "sameSignAsPrev": 36,
+  "groupSeatsWithPrev": 70,
+  "limits": {
+   "nSame": 70,
+   "nPos": 70,
+   "SAME_MAX": 41,
+   "ALT_MAX": 26,
+   "POS_MIN": 27,
+   "POS_MAX": 43
+  },
+  "A1": false,
+  "A2": true,
+  "pass": true,
+  "old60": {
+   "sameSignAsPrev": 36,
+   "A2": true,
+   "pass": true,
+   "limits": {
+    "SAME_MAX": 36,
+    "POS_MIN": 23,
+    "POS_MAX": 37,
+    "ALT_MAX": 22
+   },
+   "roundPass": false,
+   "overshoot": true
+  },
+  "rows": [
+   {
+    "group": "3BP CO vs HJ",
+    "pos": "CO",
+    "raw": 1.1585,
+    "tablePrev": 1.1475,
+    "d": 0.011,
+    "se": 0.0179,
+    "z": 0.61
+   },
+   {
+    "group": "3BP CO vs HJ",
+    "pos": "HJ",
+    "raw": 0.7236,
+    "tablePrev": 0.7383,
+    "d": -0.0147,
+    "se": 0.0196,
+    "z": -0.75
+   },
+   {
+    "group": "3BP UTG vs SB",
+    "pos": "UTG",
+    "raw": 0.8739,
+    "tablePrev": 0.8777,
+    "d": -0.0038,
+    "se": 0.0286,
+    "z": -0.13
+   },
+   {
+    "group": "3BP UTG vs SB",
+    "pos": "SB",
+    "raw": 1.0206,
+    "tablePrev": 1.0194,
+    "d": 0.0012,
+    "se": 0.0258,
+    "z": 0.05
+   },
+   {
+    "group": "4BP BB vs SB",
+    "pos": "BB",
+    "raw": 0.8523,
+    "tablePrev": 0.8396,
+    "d": 0.0127,
+    "se": 0.0283,
+    "z": 0.45
+   },
+   {
+    "group": "4BP BB vs SB",
+    "pos": "SB",
+    "raw": 1.0939,
+    "tablePrev": 1.1095,
+    "d": -0.0156,
+    "se": 0.0237,
+    "z": -0.66
+   },
+   {
+    "group": "SRP BTN vs CO",
+    "pos": "BTN",
+    "raw": 0.9099,
+    "tablePrev": 0.9248,
+    "d": -0.0149,
+    "se": 0.0258,
+    "z": -0.58
+   },
+   {
+    "group": "SRP BTN vs CO",
+    "pos": "CO",
+    "raw": 0.921,
+    "tablePrev": 0.9075,
+    "d": 0.0135,
+    "se": 0.0237,
+    "z": 0.57
+   },
+   {
+    "group": "3BP CO vs SB",
+    "pos": "CO",
+    "raw": 0.8968,
+    "tablePrev": 0.8996,
+    "d": -0.0028,
+    "se": 0.0204,
+    "z": -0.14
+   },
+   {
+    "group": "3BP CO vs SB",
+    "pos": "SB",
+    "raw": 1.0072,
+    "tablePrev": 1.0046,
+    "d": 0.0026,
+    "se": 0.0181,
+    "z": 0.14
+   },
+   {
+    "group": "SRP HJ vs UTG",
+    "pos": "HJ",
+    "raw": 0.9066,
+    "tablePrev": 0.915,
+    "d": -0.0084,
+    "se": 0.0261,
+    "z": -0.32
+   },
+   {
+    "group": "SRP HJ vs UTG",
+    "pos": "UTG",
+    "raw": 0.8673,
+    "tablePrev": 0.8727,
+    "d": -0.0054,
+    "se": 0.0189,
+    "z": -0.29
+   },
+   {
+    "group": "SRP UTG vs BB",
+    "pos": "UTG",
+    "raw": 1.0628,
+    "tablePrev": 1.0671,
+    "d": -0.0043,
+    "se": 0.0111,
+    "z": -0.39
+   },
+   {
+    "group": "SRP UTG vs BB",
+    "pos": "BB",
+    "raw": 0.7645,
+    "tablePrev": 0.7593,
+    "d": 0.0052,
+    "se": 0.0145,
+    "z": 0.36
+   },
+   {
+    "group": "SRP BTN vs HJ",
+    "pos": "BTN",
+    "raw": 0.9308,
+    "tablePrev": 0.9284,
+    "d": 0.0024,
+    "se": 0.0174,
+    "z": 0.14
+   },
+   {
+    "group": "SRP BTN vs HJ",
+    "pos": "HJ",
+    "raw": 0.9033,
+    "tablePrev": 0.9072,
+    "d": -0.0039,
+    "se": 0.0224,
+    "z": -0.17
+   },
+   {
+    "group": "SRP CO vs UTG",
+    "pos": "CO",
+    "raw": 0.9083,
+    "tablePrev": 0.9086,
+    "d": -0.0003,
+    "se": 0.0246,
+    "z": -0.01
+   },
+   {
+    "group": "SRP CO vs UTG",
+    "pos": "UTG",
+    "raw": 0.8989,
+    "tablePrev": 0.9142,
+    "d": -0.0153,
+    "se": 0.0275,
+    "z": -0.56
+   },
+   {
+    "group": "SRP BTN vs SB",
+    "pos": "BTN",
+    "raw": 1.2016,
+    "tablePrev": 1.2182,
+    "d": -0.0166,
+    "se": 0.0324,
+    "z": -0.51
+   },
+   {
+    "group": "SRP BTN vs SB",
+    "pos": "SB",
+    "raw": 0.6732,
+    "tablePrev": 0.643,
+    "d": 0.0302,
+    "se": 0.0345,
+    "z": 0.88
+   },
+   {
+    "group": "3BP BTN vs HJ",
+    "pos": "BTN",
+    "raw": 1.1716,
+    "tablePrev": 1.1551,
+    "d": 0.0165,
+    "se": 0.0191,
+    "z": 0.87
+   },
+   {
+    "group": "3BP BTN vs HJ",
+    "pos": "HJ",
+    "raw": 0.7215,
+    "tablePrev": 0.7339,
+    "d": -0.0124,
+    "se": 0.0194,
+    "z": -0.64
+   },
+   {
+    "group": "4BP CO vs BB",
+    "pos": "CO",
+    "raw": 1.197,
+    "tablePrev": 1.2081,
+    "d": -0.0111,
+    "se": 0.029,
+    "z": -0.38
+   },
+   {
+    "group": "4BP CO vs BB",
+    "pos": "BB",
+    "raw": 0.7256,
+    "tablePrev": 0.6989,
+    "d": 0.0267,
+    "se": 0.0422,
+    "z": 0.63
+   },
+   {
+    "group": "3BP HJ vs SB",
+    "pos": "HJ",
+    "raw": 0.8873,
+    "tablePrev": 0.8893,
+    "d": -0.002,
+    "se": 0.0237,
+    "z": -0.08
+   },
+   {
+    "group": "3BP HJ vs SB",
+    "pos": "SB",
+    "raw": 1.0131,
+    "tablePrev": 1.0112,
+    "d": 0.0019,
+    "se": 0.0213,
+    "z": 0.09
+   },
+   {
+    "group": "3BP UTG vs BB",
+    "pos": "UTG",
+    "raw": 0.8257,
+    "tablePrev": 0.8334,
+    "d": -0.0077,
+    "se": 0.0264,
+    "z": -0.29
+   },
+   {
+    "group": "3BP UTG vs BB",
+    "pos": "BB",
+    "raw": 1.0838,
+    "tablePrev": 1.075,
+    "d": 0.0088,
+    "se": 0.0253,
+    "z": 0.35
+   },
+   {
+    "group": "SRP CO vs BB",
+    "pos": "CO",
+    "raw": 1.0719,
+    "tablePrev": 1.0666,
+    "d": 0.0053,
+    "se": 0.0097,
+    "z": 0.54
+   },
+   {
+    "group": "SRP CO vs BB",
+    "pos": "BB",
+    "raw": 0.7575,
+    "tablePrev": 0.7636,
+    "d": -0.0061,
+    "se": 0.0139,
+    "z": -0.44
+   },
+   {
+    "group": "3BP HJ vs UTG",
+    "pos": "HJ",
+    "raw": 1.1385,
+    "tablePrev": 1.1449,
+    "d": -0.0064,
+    "se": 0.022,
+    "z": -0.29
+   },
+   {
+    "group": "3BP HJ vs UTG",
+    "pos": "UTG",
+    "raw": 0.7415,
+    "tablePrev": 0.7334,
+    "d": 0.0081,
+    "se": 0.0262,
+    "z": 0.31
+   },
+   {
+    "group": "4BP BTN vs BB",
+    "pos": "BTN",
+    "raw": 1.2072,
+    "tablePrev": 1.2188,
+    "d": -0.0116,
+    "se": 0.0262,
+    "z": -0.44
+   },
+   {
+    "group": "4BP BTN vs BB",
+    "pos": "BB",
+    "raw": 0.7063,
+    "tablePrev": 0.6973,
+    "d": 0.009,
+    "se": 0.0414,
+    "z": 0.22
+   },
+   {
+    "group": "SRP BTN vs BB",
+    "pos": "BTN",
+    "raw": 1.0854,
+    "tablePrev": 1.0827,
+    "d": 0.0027,
+    "se": 0.0071,
+    "z": 0.38
+   },
+   {
+    "group": "SRP BTN vs BB",
+    "pos": "BB",
+    "raw": 0.7482,
+    "tablePrev": 0.7502,
+    "d": -0.002,
+    "se": 0.0108,
+    "z": -0.19
+   },
+   {
+    "group": "SRP UTG vs SB",
+    "pos": "UTG",
+    "raw": 1.1245,
+    "tablePrev": 1.1782,
+    "d": -0.0537,
+    "se": 0.0277,
+    "z": -1.94
+   },
+   {
+    "group": "SRP UTG vs SB",
+    "pos": "SB",
+    "raw": 0.7247,
+    "tablePrev": 0.6766,
+    "d": 0.0481,
+    "se": 0.0288,
+    "z": 1.67
+   },
+   {
+    "group": "3BP BTN vs SB",
+    "pos": "BTN",
+    "raw": 0.9101,
+    "tablePrev": 0.9125,
+    "d": -0.0024,
+    "se": 0.0153,
+    "z": -0.16
+   },
+   {
+    "group": "3BP BTN vs SB",
+    "pos": "SB",
+    "raw": 0.9929,
+    "tablePrev": 0.9913,
+    "d": 0.0016,
+    "se": 0.014,
+    "z": 0.11
+   },
+   {
+    "group": "SRP HJ vs SB",
+    "pos": "HJ",
+    "raw": 1.2092,
+    "tablePrev": 1.1705,
+    "d": 0.0387,
+    "se": 0.0434,
+    "z": 0.89
+   },
+   {
+    "group": "SRP HJ vs SB",
+    "pos": "SB",
+    "raw": 0.6211,
+    "tablePrev": 0.6712,
+    "d": -0.0501,
+    "se": 0.0439,
+    "z": -1.14
+   },
+   {
+    "group": "4BP HJ vs BB",
+    "pos": "HJ",
+    "raw": 1.2039,
+    "tablePrev": 1.2145,
+    "d": -0.0106,
+    "se": 0.032,
+    "z": -0.33
+   },
+   {
+    "group": "4BP HJ vs BB",
+    "pos": "BB",
+    "raw": 0.6865,
+    "tablePrev": 0.6712,
+    "d": 0.0153,
+    "se": 0.0453,
+    "z": 0.34
+   },
+   {
+    "group": "SRP HJ vs BB",
+    "pos": "HJ",
+    "raw": 1.0651,
+    "tablePrev": 1.0635,
+    "d": 0.0016,
+    "se": 0.0099,
+    "z": 0.16
+   },
+   {
+    "group": "SRP HJ vs BB",
+    "pos": "BB",
+    "raw": 0.7598,
+    "tablePrev": 0.7636,
+    "d": -0.0038,
+    "se": 0.0132,
+    "z": -0.29
+   },
+   {
+    "group": "4BP UTG vs BB",
+    "pos": "UTG",
+    "raw": 1.1872,
+    "tablePrev": 1.2149,
+    "d": -0.0277,
+    "se": 0.0425,
+    "z": -0.65
+   },
+   {
+    "group": "4BP UTG vs BB",
+    "pos": "BB",
+    "raw": 0.6666,
+    "tablePrev": 0.6991,
+    "d": -0.0325,
+    "se": 0.0525,
+    "z": -0.62
+   },
+   {
+    "group": "SRP CO vs SB",
+    "pos": "CO",
+    "raw": 1.2513,
+    "tablePrev": 1.2414,
+    "d": 0.0099,
+    "se": 0.0273,
+    "z": 0.36
+   },
+   {
+    "group": "SRP CO vs SB",
+    "pos": "SB",
+    "raw": 0.6129,
+    "tablePrev": 0.613,
+    "d": -0.0001,
+    "se": 0.0333,
+    "z": 0
+   },
+   {
+    "group": "3BP BB vs SB",
+    "pos": "BB",
+    "raw": 1.1028,
+    "tablePrev": 1.1055,
+    "d": -0.0027,
+    "se": 0.0177,
+    "z": -0.15
+   },
+   {
+    "group": "3BP BB vs SB",
+    "pos": "SB",
+    "raw": 0.807,
+    "tablePrev": 0.8046,
+    "d": 0.0024,
+    "se": 0.0187,
+    "z": 0.13
+   },
+   {
+    "group": "3BP CO vs BB",
+    "pos": "CO",
+    "raw": 0.8661,
+    "tablePrev": 0.8712,
+    "d": -0.0051,
+    "se": 0.023,
+    "z": -0.22
+   },
+   {
+    "group": "3BP CO vs BB",
+    "pos": "BB",
+    "raw": 1.0432,
+    "tablePrev": 1.0351,
+    "d": 0.0081,
+    "se": 0.0209,
+    "z": 0.39
+   },
+   {
+    "group": "3BP CO vs UTG",
+    "pos": "CO",
+    "raw": 1.1409,
+    "tablePrev": 1.1487,
+    "d": -0.0078,
+    "se": 0.0208,
+    "z": -0.38
+   },
+   {
+    "group": "3BP CO vs UTG",
+    "pos": "UTG",
+    "raw": 0.7407,
+    "tablePrev": 0.7341,
+    "d": 0.0066,
+    "se": 0.0245,
+    "z": 0.27
+   },
+   {
+    "group": "3BP HJ vs BB",
+    "pos": "HJ",
+    "raw": 0.8427,
+    "tablePrev": 0.8486,
+    "d": -0.0059,
+    "se": 0.0258,
+    "z": -0.23
+   },
+   {
+    "group": "3BP HJ vs BB",
+    "pos": "BB",
+    "raw": 1.0618,
+    "tablePrev": 1.0581,
+    "d": 0.0037,
+    "se": 0.0233,
+    "z": 0.16
+   },
+   {
+    "group": "SRP BTN vs UTG",
+    "pos": "BTN",
+    "raw": 0.9694,
+    "tablePrev": 0.9212,
+    "d": 0.0482,
+    "se": 0.0245,
+    "z": 1.97
+   },
+   {
+    "group": "SRP BTN vs UTG",
+    "pos": "UTG",
+    "raw": 0.868,
+    "tablePrev": 0.9173,
+    "d": -0.0493,
+    "se": 0.029,
+    "z": -1.7
+   },
+   {
+    "group": "SRP BB vs SB",
+    "pos": "BB",
+    "raw": 0.9713,
+    "tablePrev": 0.9727,
+    "d": -0.0014,
+    "se": 0.0072,
+    "z": -0.2
+   },
+   {
+    "group": "SRP BB vs SB",
+    "pos": "SB",
+    "raw": 0.8834,
+    "tablePrev": 0.882,
+    "d": 0.0014,
+    "se": 0.0063,
+    "z": 0.22
+   },
+   {
+    "group": "SRP CO vs HJ",
+    "pos": "CO",
+    "raw": 0.9147,
+    "tablePrev": 0.8779,
+    "d": 0.0368,
+    "se": 0.0258,
+    "z": 1.43
+   },
+   {
+    "group": "SRP CO vs HJ",
+    "pos": "HJ",
+    "raw": 0.9059,
+    "tablePrev": 0.9426,
+    "d": -0.0367,
+    "se": 0.0291,
+    "z": -1.26
+   },
+   {
+    "group": "3BP BTN vs BB",
+    "pos": "BTN",
+    "raw": 0.9062,
+    "tablePrev": 0.9065,
+    "d": -0.0003,
+    "se": 0.0168,
+    "z": -0.02
+   },
+   {
+    "group": "3BP BTN vs BB",
+    "pos": "BB",
+    "raw": 1,
+    "tablePrev": 0.9998,
+    "d": 0.0002,
+    "se": 0.0139,
+    "z": 0.01
+   },
+   {
+    "group": "3BP BTN vs CO",
+    "pos": "BTN",
+    "raw": 1.1532,
+    "tablePrev": 1.1468,
+    "d": 0.0064,
+    "se": 0.0177,
+    "z": 0.36
+   },
+   {
+    "group": "3BP BTN vs CO",
+    "pos": "CO",
+    "raw": 0.7307,
+    "tablePrev": 0.7406,
+    "d": -0.0099,
+    "se": 0.0204,
+    "z": -0.49
+   },
+   {
+    "group": "3BP BTN vs UTG",
+    "pos": "BTN",
+    "raw": 1.1486,
+    "tablePrev": 1.1477,
+    "d": 0.0009,
+    "se": 0.0256,
+    "z": 0.04
+   },
+   {
+    "group": "3BP BTN vs UTG",
+    "pos": "UTG",
+    "raw": 0.7464,
+    "tablePrev": 0.7377,
+    "d": 0.0087,
+    "se": 0.0271,
+    "z": 0.32
+   }
+  ]
+ },
+ "lookAhead": {
+  "measured": {
+   "version": "measured-109fcf97b94a",
+   "seconds": 188.1,
+   "rfi": {
+    "UTG": 16.6,
+    "HJ": 20.16,
+    "CO": 26.35,
+    "BTN": 41.29,
+    "SB": 45.56
+   }
+  },
+  "damped": {
+   "version": "damped-ccdc5cc66a82",
+   "seconds": 185.5,
+   "rfi": {
+    "UTG": 16.5,
+    "HJ": 20.12,
+    "CO": 26.43,
+    "BTN": 41.15,
+    "SB": 45.35
+   }
+  },
+  "rfiGap": {
+   "UTG": 0.1,
+   "HJ": 0.04,
+   "CO": -0.08,
+   "BTN": 0.14,
+   "SB": 0.21
+  },
+  "maxShareGap": 5.85,
+  "maxRfiGap": 0.21,
+  "overGap1": 33,
+  "flipsAgainstPrev": 7,
+  "pass": false,
+  "gaps": [
+   {
+    "chart": "facing-3bet:UTG-vs-SB",
+    "action": "raise",
+    "damped": 0.43,
+    "measured": 6.28,
+    "gap": 5.85
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-SB",
+    "action": "call",
+    "damped": 26.52,
+    "measured": 21.12,
+    "gap": -5.4
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BB",
+    "action": "allin",
+    "damped": 3.49,
+    "measured": 7.94,
+    "gap": 4.45
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BB",
+    "action": "call",
+    "damped": 29.49,
+    "measured": 25.56,
+    "gap": -3.93
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-SB",
+    "action": "allin",
+    "damped": 14.82,
+    "measured": 11.82,
+    "gap": -3
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BB",
+    "action": "call",
+    "damped": 27.04,
+    "measured": 24.31,
+    "gap": -2.73
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BB",
+    "action": "raise",
+    "damped": 12.22,
+    "measured": 9.64,
+    "gap": -2.58
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-SB",
+    "action": "fold",
+    "damped": 58.24,
+    "measured": 60.78,
+    "gap": 2.54
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BB",
+    "action": "raise",
+    "damped": 14.08,
+    "measured": 16.46,
+    "gap": 2.38
+   },
+   {
+    "chart": "facing-open:SB-vs-HJ",
+    "action": "call",
+    "damped": 2.6,
+    "measured": 4.87,
+    "gap": 2.27
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BTN",
+    "action": "call",
+    "damped": 28.19,
+    "measured": 25.92,
+    "gap": -2.27
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BB",
+    "action": "fold",
+    "damped": 54.8,
+    "measured": 56.86,
+    "gap": 2.06
+   },
+   {
+    "chart": "facing-open:SB-vs-BTN",
+    "action": "fold",
+    "damped": 81.58,
+    "measured": 79.65,
+    "gap": -1.93
+   },
+   {
+    "chart": "facing-3bet:CO-vs-SB",
+    "action": "call",
+    "damped": 27.5,
+    "measured": 25.6,
+    "gap": -1.9
+   },
+   {
+    "chart": "facing-open:SB-vs-BTN",
+    "action": "call",
+    "damped": 2.16,
+    "measured": 4.06,
+    "gap": 1.9
+   },
+   {
+    "chart": "facing-open:BB-vs-BTN",
+    "action": "fold",
+    "damped": 62.49,
+    "measured": 64.27,
+    "gap": 1.78
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BTN",
+    "action": "fold",
+    "damped": 53.01,
+    "measured": 54.77,
+    "gap": 1.76
+   },
+   {
+    "chart": "facing-open:BB-vs-BTN",
+    "action": "call",
+    "damped": 21.97,
+    "measured": 20.3,
+    "gap": -1.67
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BTN",
+    "action": "call",
+    "damped": 29.87,
+    "measured": 31.44,
+    "gap": 1.57
+   },
+   {
+    "chart": "facing-open:SB-vs-HJ",
+    "action": "fold",
+    "damped": 88.69,
+    "measured": 87.16,
+    "gap": -1.53
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-CO",
+    "action": "call",
+    "damped": 31.54,
+    "measured": 33.04,
+    "gap": 1.5
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-HJ",
+    "action": "call",
+    "damped": 27.82,
+    "measured": 29.3,
+    "gap": 1.48
+   },
+   {
+    "chart": "facing-open:BTN-vs-UTG",
+    "action": "raise",
+    "damped": 8.97,
+    "measured": 7.52,
+    "gap": -1.45
+   },
+   {
+    "chart": "facing-3bet:CO-vs-SB",
+    "action": "fold",
+    "damped": 59.05,
+    "measured": 60.48,
+    "gap": 1.43
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-HJ",
+    "action": "fold",
+    "damped": 55.23,
+    "measured": 53.82,
+    "gap": -1.41
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-CO",
+    "action": "fold",
+    "damped": 51.58,
+    "measured": 50.21,
+    "gap": -1.37
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BTN",
+    "action": "fold",
+    "damped": 51.76,
+    "measured": 50.42,
+    "gap": -1.34
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-BB",
+    "action": "call",
+    "damped": 28.54,
+    "measured": 29.86,
+    "gap": 1.32
+   },
+   {
+    "chart": "facing-3bet:SB-vs-BB",
+    "action": "allin",
+    "damped": 1.19,
+    "measured": 2.51,
+    "gap": 1.32
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BB",
+    "action": "call",
+    "damped": 29.51,
+    "measured": 28.24,
+    "gap": -1.27
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BB",
+    "action": "fold",
+    "damped": 56.38,
+    "measured": 57.65,
+    "gap": 1.27
+   },
+   {
+    "chart": "facing-3bet:SB-vs-BB",
+    "action": "raise",
+    "damped": 20.26,
+    "measured": 19.17,
+    "gap": -1.09
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BTN",
+    "action": "fold",
+    "damped": 47.85,
+    "measured": 46.78,
+    "gap": -1.07
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BTN",
+    "action": "call",
+    "damped": 35.23,
+    "measured": 36.19,
+    "gap": 0.96
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BB",
+    "action": "allin",
+    "damped": 2.51,
+    "measured": 1.57,
+    "gap": -0.94
+   },
+   {
+    "chart": "facing-open:SB-vs-UTG",
+    "action": "raise",
+    "damped": 6.73,
+    "measured": 7.61,
+    "gap": 0.88
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BB",
+    "action": "raise",
+    "damped": 9.52,
+    "measured": 10.33,
+    "gap": 0.81
+   },
+   {
+    "chart": "facing-open:BTN-vs-UTG",
+    "action": "fold",
+    "damped": 88.11,
+    "measured": 88.88,
+    "gap": 0.77
+   },
+   {
+    "chart": "facing-open:SB-vs-UTG",
+    "action": "fold",
+    "damped": 90.88,
+    "measured": 90.11,
+    "gap": -0.77
+   },
+   {
+    "chart": "facing-open:BB-vs-UTG",
+    "action": "raise",
+    "damped": 5.8,
+    "measured": 6.57,
+    "gap": 0.77
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-SB",
+    "action": "raise",
+    "damped": 1.68,
+    "measured": 0.91,
+    "gap": -0.77
+   },
+   {
+    "chart": "facing-open:SB-vs-HJ",
+    "action": "raise",
+    "damped": 8.71,
+    "measured": 7.97,
+    "gap": -0.74
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-BB",
+    "action": "raise",
+    "damped": 15.27,
+    "measured": 14.53,
+    "gap": -0.74
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BTN",
+    "action": "raise",
+    "damped": 0,
+    "measured": 0.7,
+    "gap": 0.7
+   },
+   {
+    "chart": "facing-open:BTN-vs-UTG",
+    "action": "call",
+    "damped": 2.92,
+    "measured": 3.59,
+    "gap": 0.67
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BB",
+    "action": "fold",
+    "damped": 54.81,
+    "measured": 55.48,
+    "gap": 0.67
+   },
+   {
+    "chart": "facing-open:CO-vs-UTG",
+    "action": "raise",
+    "damped": 8.14,
+    "measured": 7.48,
+    "gap": -0.66
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-SB",
+    "action": "allin",
+    "damped": 14.31,
+    "measured": 14.94,
+    "gap": 0.63
+   },
+   {
+    "chart": "facing-open:BTN-vs-HJ",
+    "action": "call",
+    "damped": 2.29,
+    "measured": 2.87,
+    "gap": 0.58
+   },
+   {
+    "chart": "facing-open:BB-vs-UTG",
+    "action": "fold",
+    "damped": 80.63,
+    "measured": 80.06,
+    "gap": -0.57
+   },
+   {
+    "chart": "facing-open:BB-vs-SB",
+    "action": "call",
+    "damped": 35.54,
+    "measured": 34.97,
+    "gap": -0.57
+   },
+   {
+    "chart": "facing-open:CO-vs-UTG",
+    "action": "call",
+    "damped": 1.67,
+    "measured": 2.22,
+    "gap": 0.55
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-BB",
+    "action": "fold",
+    "damped": 56.15,
+    "measured": 55.6,
+    "gap": -0.55
+   },
+   {
+    "chart": "facing-3bet:SB-vs-BB",
+    "action": "call",
+    "damped": 23.82,
+    "measured": 23.28,
+    "gap": -0.54
+   },
+   {
+    "chart": "facing-open:BTN-vs-HJ",
+    "action": "raise",
+    "damped": 11.04,
+    "measured": 10.56,
+    "gap": -0.48
+   },
+   {
+    "chart": "facing-open:BTN-vs-CO",
+    "action": "fold",
+    "damped": 83.64,
+    "measured": 83.22,
+    "gap": -0.42
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-SB",
+    "action": "fold",
+    "damped": 63.19,
+    "measured": 63.61,
+    "gap": 0.42
+   },
+   {
+    "chart": "facing-open:BB-vs-CO",
+    "action": "call",
+    "damped": 16.89,
+    "measured": 16.5,
+    "gap": -0.39
+   },
+   {
+    "chart": "facing-open:BTN-vs-CO",
+    "action": "call",
+    "damped": 2.78,
+    "measured": 3.16,
+    "gap": 0.38
+   },
+   {
+    "chart": "facing-open:BB-vs-CO",
+    "action": "fold",
+    "damped": 73.32,
+    "measured": 73.64,
+    "gap": 0.32
+   },
+   {
+    "chart": "facing-open:BB-vs-SB",
+    "action": "raise",
+    "damped": 18.85,
+    "measured": 19.17,
+    "gap": 0.32
+   },
+   {
+    "chart": "facing-3bet:SB-vs-BB",
+    "action": "fold",
+    "damped": 54.73,
+    "measured": 55.04,
+    "gap": 0.31
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-SB",
+    "action": "call",
+    "damped": 20.82,
+    "measured": 20.54,
+    "gap": -0.28
+   },
+   {
+    "chart": "facing-3bet:CO-vs-SB",
+    "action": "allin",
+    "damped": 13.43,
+    "measured": 13.7,
+    "gap": 0.27
+   },
+   {
+    "chart": "facing-open:BB-vs-SB",
+    "action": "fold",
+    "damped": 45.6,
+    "measured": 45.87,
+    "gap": 0.27
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BTN",
+    "action": "allin",
+    "damped": 18.33,
+    "measured": 18.1,
+    "gap": -0.23
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-CO",
+    "action": "allin",
+    "damped": 17.58,
+    "measured": 17.36,
+    "gap": -0.22
+   },
+   {
+    "chart": "facing-open:CO-vs-HJ",
+    "action": "raise",
+    "damped": 10.49,
+    "measured": 10.7,
+    "gap": 0.21
+   },
+   {
+    "chart": "facing-open:BB-vs-UTG",
+    "action": "call",
+    "damped": 13.57,
+    "measured": 13.37,
+    "gap": -0.2
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-SB",
+    "action": "allin",
+    "damped": 13.38,
+    "measured": 13.18,
+    "gap": -0.2
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BB",
+    "action": "allin",
+    "damped": 6.15,
+    "measured": 5.95,
+    "gap": -0.2
+   },
+   {
+    "chart": "facing-3bet:CO-vs-SB",
+    "action": "raise",
+    "damped": 0.02,
+    "measured": 0.22,
+    "gap": 0.2
+   },
+   {
+    "chart": "facing-3bet:CO-vs-BTN",
+    "action": "allin",
+    "damped": 18.79,
+    "measured": 18.61,
+    "gap": -0.18
+   },
+   {
+    "chart": "facing-open:CO-vs-HJ",
+    "action": "fold",
+    "damped": 88.09,
+    "measured": 87.92,
+    "gap": -0.17
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-SB",
+    "action": "fold",
+    "damped": 57.5,
+    "measured": 57.67,
+    "gap": 0.17
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-CO",
+    "action": "fold",
+    "damped": 54.87,
+    "measured": 55.02,
+    "gap": 0.15
+   },
+   {
+    "chart": "facing-open:BB-vs-HJ",
+    "action": "fold",
+    "damped": 78.12,
+    "measured": 77.98,
+    "gap": -0.14
+   },
+   {
+    "chart": "facing-open:BB-vs-HJ",
+    "action": "raise",
+    "damped": 7.53,
+    "measured": 7.67,
+    "gap": 0.14
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-CO",
+    "action": "allin",
+    "damped": 16.87,
+    "measured": 16.74,
+    "gap": -0.13
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BTN",
+    "action": "allin",
+    "damped": 16.9,
+    "measured": 17.02,
+    "gap": 0.12
+   },
+   {
+    "chart": "facing-open:CO-vs-UTG",
+    "action": "fold",
+    "damped": 90.19,
+    "measured": 90.3,
+    "gap": 0.11
+   },
+   {
+    "chart": "facing-open:SB-vs-UTG",
+    "action": "call",
+    "damped": 2.39,
+    "measured": 2.28,
+    "gap": -0.11
+   },
+   {
+    "chart": "facing-open:BTN-vs-HJ",
+    "action": "fold",
+    "damped": 86.67,
+    "measured": 86.57,
+    "gap": -0.1
+   },
+   {
+    "chart": "facing-open:BB-vs-BTN",
+    "action": "raise",
+    "damped": 15.54,
+    "measured": 15.44,
+    "gap": -0.1
+   },
+   {
+    "chart": "facing-open:SB-vs-CO",
+    "action": "raise",
+    "damped": 12.01,
+    "measured": 11.92,
+    "gap": -0.09
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-HJ",
+    "action": "allin",
+    "damped": 16.94,
+    "measured": 16.87,
+    "gap": -0.07
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-CO",
+    "action": "call",
+    "damped": 27.54,
+    "measured": 27.61,
+    "gap": 0.07
+   },
+   {
+    "chart": "facing-open:BB-vs-CO",
+    "action": "raise",
+    "damped": 9.79,
+    "measured": 9.86,
+    "gap": 0.07
+   },
+   {
+    "chart": "facing-open:SB-vs-CO",
+    "action": "call",
+    "damped": 1.86,
+    "measured": 1.92,
+    "gap": 0.06
+   },
+   {
+    "chart": "facing-open:HJ-vs-UTG",
+    "action": "fold",
+    "damped": 91.06,
+    "measured": 91.11,
+    "gap": 0.05
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-SB",
+    "action": "call",
+    "damped": 29.09,
+    "measured": 29.14,
+    "gap": 0.05
+   },
+   {
+    "chart": "facing-open:CO-vs-HJ",
+    "action": "call",
+    "damped": 1.42,
+    "measured": 1.38,
+    "gap": -0.04
+   },
+   {
+    "chart": "facing-open:BTN-vs-CO",
+    "action": "raise",
+    "damped": 13.58,
+    "measured": 13.62,
+    "gap": 0.04
+   },
+   {
+    "chart": "facing-open:SB-vs-BTN",
+    "action": "raise",
+    "damped": 16.25,
+    "measured": 16.29,
+    "gap": 0.04
+   },
+   {
+    "chart": "facing-open:HJ-vs-UTG",
+    "action": "raise",
+    "damped": 8.8,
+    "measured": 8.77,
+    "gap": -0.03
+   },
+   {
+    "chart": "facing-open:SB-vs-CO",
+    "action": "fold",
+    "damped": 86.13,
+    "measured": 86.16,
+    "gap": 0.03
+   },
+   {
+    "chart": "facing-3bet:BTN-vs-BB",
+    "action": "allin",
+    "damped": 0.04,
+    "measured": 0.01,
+    "gap": -0.03
+   },
+   {
+    "chart": "facing-open:HJ-vs-UTG",
+    "action": "call",
+    "damped": 0.14,
+    "measured": 0.12,
+    "gap": -0.02
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-HJ",
+    "action": "raise",
+    "damped": 0.01,
+    "measured": 0,
+    "gap": -0.01
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-BTN",
+    "action": "raise",
+    "damped": 0.02,
+    "measured": 0.01,
+    "gap": -0.01
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-BTN",
+    "action": "raise",
+    "damped": 0.03,
+    "measured": 0.04,
+    "gap": 0.01
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-SB",
+    "action": "raise",
+    "damped": 0.02,
+    "measured": 0.01,
+    "gap": -0.01
+   },
+   {
+    "chart": "facing-open:BB-vs-HJ",
+    "action": "call",
+    "damped": 14.34,
+    "measured": 14.35,
+    "gap": 0.01
+   },
+   {
+    "chart": "facing-open:HJ-vs-UTG",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:CO-vs-UTG",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-3bet:UTG-vs-CO",
+    "action": "raise",
+    "damped": 0.01,
+    "measured": 0.01,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BTN-vs-UTG",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:SB-vs-UTG",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BB-vs-UTG",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:CO-vs-HJ",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-3bet:HJ-vs-CO",
+    "action": "raise",
+    "damped": 0.01,
+    "measured": 0.01,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BTN-vs-HJ",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:SB-vs-HJ",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BB-vs-HJ",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BTN-vs-CO",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:SB-vs-CO",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BB-vs-CO",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:SB-vs-BTN",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BB-vs-BTN",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   },
+   {
+    "chart": "facing-open:BB-vs-SB",
+    "action": "allin",
+    "damped": 0,
+    "measured": 0,
+    "gap": 0
+   }
+  ]
+ },
+ "pass": false,
+ "overshoot": true,
+ "converged": false,
+ "v2": {
+  "version": "v2-proposal",
+  "fixed": {
+   "TAU": 0.0255,
+   "C_TYPE": {
+    "facing-open": 0.0374,
+    "facing-3bet": 0.0905
+   },
+   "SIGMA_RFI": {
+    "UTG": 0.23,
+    "HJ": 0.23,
+    "CO": 1.42,
+    "BTN": 1.09,
+    "SB": 1.69
+   },
+   "SHARE_FLOOR": 2,
+   "RFI_FLOOR": 0.5,
+   "fixedFrom": "r06 to r09",
+   "fixedOn": "2026-12-13"
+  },
+  "limits": {
+   "n": 35,
+   "MIN_WITHIN": 17,
+   "ZMAX": 3.182,
+   "SAME_MAX": 22,
+   "POS_MIN": 12,
+   "POS_MAX": 23,
+   "R_CRIT": -0.714,
+   "Z_B": 3.137
+  },
+  "groups": 35,
+  "within": 33,
+  "maxAbsU": 1.34,
+  "worst": [
+   {
+    "group": "SRP UTG vs SB",
+    "u": -1.34
+   },
+   {
+    "group": "SRP BTN vs UTG",
+    "u": 1.32
+   },
+   {
+    "group": "SRP CO vs HJ",
+    "u": 0.98
+   },
+   {
+    "group": "SRP HJ vs SB",
+    "u": 0.88
+   },
+   {
+    "group": "SRP BTN vs SB",
+    "u": -0.55
+   }
+  ],
+  "positive": 13,
+  "sameSignAsPrev": 17,
+  "V1": true,
+  "V2": true,
+  "V3": true,
+  "V4": true,
+  "swing": {
+   "n": 35,
+   "r": -0.624,
+   "rCrit": -0.714,
+   "sameSign": 10
+  },
+  "B2": {
+   "zB": 3.137,
+   "f": 0.716,
+   "over": [
+    {
+     "chart": "facing-3bet:UTG-vs-SB",
+     "action": "raise",
+     "gap": 5.85,
+     "limit": 2,
+     "ratio": 2.92
+    },
+    {
+     "chart": "facing-3bet:UTG-vs-BB",
+     "action": "allin",
+     "gap": 4.45,
+     "limit": 3.73,
+     "ratio": 1.19
+    },
+    {
+     "chart": "facing-open:SB-vs-HJ",
+     "action": "call",
+     "gap": 2.27,
+     "limit": 2,
+     "ratio": 1.14
+    }
+   ],
+   "rfiOver": [],
+   "worst": [
+    {
+     "chart": "facing-3bet:UTG-vs-SB",
+     "action": "raise",
+     "gap": 5.85,
+     "limit": 2,
+     "ratio": 2.92
+    },
+    {
+     "chart": "facing-3bet:UTG-vs-BB",
+     "action": "allin",
+     "gap": 4.45,
+     "limit": 3.73,
+     "ratio": 1.19
+    },
+    {
+     "chart": "facing-open:SB-vs-HJ",
+     "action": "call",
+     "gap": 2.27,
+     "limit": 2,
+     "ratio": 1.14
+    },
+    {
+     "chart": "facing-open:SB-vs-BTN",
+     "action": "call",
+     "gap": 1.9,
+     "limit": 2,
+     "ratio": 0.95
+    },
+    {
+     "chart": "facing-3bet:UTG-vs-SB",
+     "action": "call",
+     "gap": -5.4,
+     "limit": 8.97,
+     "ratio": 0.6
+    }
+   ],
+   "rfi": [
+    {
+     "seat": "UTG",
+     "gap": 0.1,
+     "limit": 0.52,
+     "ratio": 0.19
+    },
+    {
+     "seat": "HJ",
+     "gap": 0.04,
+     "limit": 0.52,
+     "ratio": 0.08
+    },
+    {
+     "seat": "CO",
+     "gap": -0.08,
+     "limit": 3.19,
+     "ratio": 0.03
+    },
+    {
+     "seat": "BTN",
+     "gap": 0.14,
+     "limit": 2.45,
+     "ratio": 0.06
+    },
+    {
+     "seat": "SB",
+     "gap": 0.21,
+     "limit": 3.79,
+     "ratio": 0.06
+    }
+   ],
+   "pass": false
+  },
+  "lagPass": true,
+  "pass": true,
+  "passWithB2": false,
+  "seatCorr": -0.867,
+  "converged": true
+ },
+ "limits": {
+  "SHARE_LIMIT": 2,
+  "RFI_LIMIT": 0.5,
+  "Z_ALL": 1,
+  "Z_MAX": 2.5,
+  "nSame": 70,
+  "nPos": 70,
+  "SAME_MAX": 41,
+  "ALT_MAX": 26,
+  "POS_MIN": 27,
+  "POS_MAX": 43,
+  "FLIP_MIN": 3,
+  "old60": {
+   "SAME_MAX": 36,
+   "POS_MIN": 23,
+   "POS_MAX": 37,
+   "ALT_MAX": 22
+  }
+ }
+}
