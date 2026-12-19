@@ -130,10 +130,10 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
-// ---- excludeGroups: only the two flopset2 linear presets use it ----
+// ---- excludeGroups: only the flopset2 linear presets use it ----
 for (const [name, p] of Object.entries(calPresets)) {
   if (p.excludeGroups === undefined) continue;
-  check(`${name}: excludeGroups only on the flopset2 linear presets`, /^rake5-open-2\.5bb-flopset2-lin(-holdout|2)?$/.test(name));
+  check(`${name}: excludeGroups only on the flopset2 linear presets`, /^rake5-open-2\.5bb-flopset2-lin(-holdout|2|2-k093)?$/.test(name));
 }
 
 // ---- floor guard v2 (tiny threshold): lin2 is lin with only the guard changed; queue-test is a separate data set ----
@@ -146,6 +146,16 @@ for (const [name, p] of Object.entries(calPresets)) {
     check('rake5-open-2.5bb-flopset2-lin2: every field but the title and the guard equal to rake5-open-2.5bb-flopset2-lin (same spot key, groups, excludes)', JSON.stringify(rest) === JSON.stringify(restB));
     let spec = null; try { spec = G.guardSpec(floorGuard); } catch (e) { /* reported below */ }
     check('rake5-open-2.5bb-flopset2-lin2: floor guard v2, k 0.87, tiny 0.05 given in the preset', !!spec && spec.version === 2 && spec.k === 0.87 && spec.tiny === 0.05 && floorGuard.tiny === 0.05, JSON.stringify(spec));
+  }
+  // lin2-k093: lin2 with guard k 0.93 only (results/flopset2/guard-strata), same spot key so the stored samples are reused
+  const k = calPresets['rake5-open-2.5bb-flopset2-lin2-k093'];
+  check('rake5-open-2.5bb-flopset2-lin2-k093: exists', !!k && !!p);
+  if (k && p) {
+    const { floorGuard, title, ...rest } = k, { floorGuard: fp, title: tp, ...restP } = p;
+    check('rake5-open-2.5bb-flopset2-lin2-k093: every field but the title and the guard equal to rake5-open-2.5bb-flopset2-lin2', JSON.stringify(rest) === JSON.stringify(restP));
+    let spec = null; try { spec = G.guardSpec(floorGuard); } catch (e) { /* reported below */ }
+    check('rake5-open-2.5bb-flopset2-lin2-k093: floor guard v2, k 0.93, tiny 0.05', !!spec && spec.version === 2 && spec.k === 0.93 && spec.tiny === 0.05, JSON.stringify(spec));
+    check('rake5-open-2.5bb-flopset2-lin2-k093: the same spot key as rake5-open-2.5bb-flopset2-lin2', T6.spotKey(T6.normalizeParams(k.spot)) === T6.spotKey(T6.normalizeParams(p.spot)));
   }
   const q = calPresets['queue-test'];
   check('queue-test: exists, its own calSet queue-test, a key used by no other preset', !!q && q.spot.calSet === 'queue-test'
