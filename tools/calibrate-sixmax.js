@@ -28,6 +28,8 @@
 // --estimator balanced: build the group tables from the samples with the balanced estimator (lib/realization-balanced.js: hit and miss
 //          flops reweighted per hand, then smoothed across neighbouring hands). Also a preset field. The plan records it and
 //          tools/damp-table.js uses it (and refuses to blend with a damped table made by another estimator). Default: the plain estimator.
+// --pinTerms <file> (also a preset field, path relative to tools/): solve each group's pinned terminal (lib/term-pins.js) instead
+//          of its most reached one; a picked group without a pin, or whose pin is not in the solve, stops the run.
 // --floor <w> (also a preset field): the flop solves give every hand class outside a player's range the weight w (below 0.05),
 //          so each class is measured every round, also after it left the range (lib/realization.js floorRanges). The sample
 //          keeps the terminal's own ranges and records the floor. The plan records it and the shards use the plan's value.
@@ -73,6 +75,7 @@ const G = require('../lib/realization-guard');
 const { runDamp } = require('./damp-table');
 const { assertFullSolve } = require('./full-solve');
 const { parseShard, shardSlice } = require('../lib/shard');
+const TP = require('../lib/term-pins');
 
 const PRESET = (() => {
   const name = arg('preset');
@@ -104,6 +107,9 @@ const OPT = {
   // Groups left out of the round: not planned, not solved, not in the table its preflop solves use (flat R there), and dropped from
   // the damped table the round writes (tools/damp-table.js). A preset's list, or --excludeGroups "a,b". Default none.
   excludeGroups: (() => { const x = opt('excludeGroups', []); return (Array.isArray(x) ? x : String(x).split(',')).map((s) => String(s).trim()).filter(Boolean); })(),
+  // Pinned terminals (lib/term-pins.js): a preset's pinTerms file, or --pinTerms <file>. Each picked group solves its pinned
+  // terminal instead of its most reached one; a group without a pin or whose pin is not in the solve stops the run.
+  pinTerms: opt('pinTerms', null),
 };
 if (OPT.group && OPT.group.some((g) => OPT.excludeGroups.includes(g))) { console.error(`--group names excluded group(s): ${OPT.group.filter((g) => OPT.excludeGroups.includes(g)).join(', ')}`); process.exit(1); }
 if (!(OPT.floor >= 0 && OPT.floor < 0.05)) { console.error('--floor must be at least 0 and below 0.05'); process.exit(1); }
@@ -122,6 +128,15 @@ try { OPT.estimator = B.estimatorSpec(OPT.estimator === true ? undefined : OPT.e
 try { OPT.floorGuard = G.guardSpec(OPT.floorGuard === true ? undefined : OPT.floorGuard); } catch (e) { console.error(e.message); process.exit(1); }
 const P0 = six.normalizeParams(spot);
 const KEY = six.spotKey(P0);
+const PINS = (() => {
+  if (!OPT.pinTerms || OPT.pinTerms === true) return null;
+  try {
+    const p = TP.loadPins(String(OPT.pinTerms));
+    if (p.spotKey !== KEY) throw new Error(`pin file ${p.file} is for spot ${p.spotKey}, this spot is ${KEY}`);
+    if (OPT.terms !== 1) throw new Error(`pinned terminals need --terms 1, got ${OPT.terms}`);
+    return p;
+  } catch (e) { console.error(e.message); process.exit(1); }
+})();
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const IDX = {}; for (let i = 0; i < 169; i++) IDX[className(i)] = i;
 
@@ -264,10 +279,15 @@ async function runShard() {
     const total = all.reduce((s, g) => s + g.mass, 0);
     log(`round ${round}: ${all.length} groups, heads-up flop reach ${(100 * total).toFixed(1)}% of deals; picked ${picked.length} (${(100 * picked.reduce((s, g) => s + g.mass, 0)).toFixed(1)}%):`);
     const chosen = [];
+    const pinned = PINS ? TP.pickPinned(picked, PINS) : null;
+    if (pinned && pinned.errors.length) { console.error(`pinned terminals (${PINS.file}):\n  ${pinned.errors.join('\n  ')}`); process.exit(1); }
+    if (PINS) log(`terminals pinned by ${PINS.file}`);
     for (const g of picked) {
-      const ts = g.terms.sort((a, b) => b.mass - a.mass).slice(0, OPT.terms);
+      g.terms.sort((a, b) => b.mass - a.mass);
+      const ts = pinned ? pinned.chosen.filter((t) => t.group === g.group) : g.terms.slice(0, OPT.terms);
       chosen.push(...ts);
-      log(`   ${g.group}: ${(100 * g.mass).toFixed(2)}% in ${g.terms.length} terminal(s); solving ${ts.map((t) => `${t.name} pot ${t.flop.pot} stack ${t.flop.stack} (${(100 * t.mass).toFixed(2)}%)`).join('; ')}`);
+      const top = pinned && g.terms[0].key !== ts[0].key ? `; most reached ${g.terms[0].name} (${(100 * g.terms[0].mass).toFixed(2)}%)` : '';
+      log(`   ${g.group}: ${(100 * g.mass).toFixed(2)}% in ${g.terms.length} terminal(s); solving ${ts.map((t) => `${t.name} pot ${t.flop.pot} stack ${t.flop.stack} (${(100 * t.mass).toFixed(2)}%)`).join('; ')}${top}`);
     }
     if (OPT.dry) break;
 
@@ -294,7 +314,7 @@ async function runShard() {
       const terminals = Object.fromEntries(chosen.map((t) => [t.key, { group: t.group, name: t.name, mass: t.mass, flop: t.flop }]));
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
         done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), ...(OPT.floor > 0 ? { floor: OPT.floor } : {}),
-        ...(OPT.excludeGroups.length ? { excludeGroups: OPT.excludeGroups } : {}),
+        ...(OPT.excludeGroups.length ? { excludeGroups: OPT.excludeGroups } : {}), ...(PINS ? { pinTerms: PINS.file } : {}),
         ...(P0.payoff ? { payoff: P0.payoff } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}),
         ...(SET ? { flopSet: SET.name, flopWeights: SET.weights, ...(SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET.shrink ? { shrink: SET.shrink } : {}) } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));

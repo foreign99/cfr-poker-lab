@@ -1,6 +1,6 @@
 {
   "name": "flopset2-6max-k093",
-  "about": "Six-player flopset2 rounds with the floor guard v2 at k 0.93 (preset rake5-open-2.5bb-flopset2-lin2-k093; results/flopset2/guard-strata). Proposed, not started. Entry 1 is a jump round at alpha 1 from the average of the measured tables of r16 to r21 rebuilt with this preset's guard (the averaged table becomes damped r22, the jump round r23); four counting rounds at alpha 0.35 follow (r24 to r27). Entry ids start with k093 so they cannot be mistaken for r01 to r21. The stop rule of record decides; v2 is reported beside it.",
+  "about": "Six-player flopset2 rounds with the floor guard v2 at k 0.93 (preset rake5-open-2.5bb-flopset2-lin2-k093; results/flopset2/guard-strata). Proposed, not started. Entry 1 is a jump round at alpha 1 from the average of the measured tables of r16 to r21 rebuilt with this preset's guard (the averaged table becomes damped r22, the jump round r23); four counting rounds at alpha 0.35 follow (r24 to r27). Entry ids start with k093 so they cannot be mistaken for r01 to r21. The stop rule of record decides; v2 is reported beside it. After k093-c1 (r24) failed on a terminal switch in 4BP BB vs SB, c1 is waived and the route goes on from damped r24 with pinned terminals: c2 to c5 are four counting rounds at alpha 0.35 (r25 to r28).",
   "branch": "queue",
   "dataTag": "data",
   "stopRule": "record",
@@ -69,7 +69,7 @@
         "publish": "true",
         "tag": "data"
       },
-      "status": "failed",
+      "status": "waived",
       "dispatchedAt": "2026-12-19T20:39:09.735Z",
       "alphaUsed": "0.35",
       "runId": "50537051371",
@@ -87,7 +87,8 @@
         "overshoot": false,
         "jump": false,
         "alpha": 0.35
-      }
+      },
+      "waiver": "Failed its round checks (floor alarm on 4BP BB vs SB). Cause: the plan solved the cold four-bet line F-F-F-R2.5-R10-R25-F-C instead of the line r12 to r23 used, F-F-F-F-R3-R9-R22.5-C, because it had more reach under the r23 table, and the damp step blended the two lines at 0.35. Decision of 2026-12-20: keep damped r24, pin the terminals (tools/pins/6max-ac48f5b1455a-flopset2.json) and let the next rounds damp the blend out. c1 does not count toward convergence."
     },
     {
       "id": "k093-c2",
@@ -135,6 +136,28 @@
     },
     {
       "id": "k093-c4",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "k093-c5",
       "counts": true,
       "inputs": {
         "job": "sixmax-calibration",

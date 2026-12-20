@@ -149,6 +149,9 @@ on:
       - lib/realization-shrink.test.js
       - lib/realization-guard.js
       - lib/realization-guard.test.js
+      - lib/term-pins.js
+      - lib/term-pins.test.js
+      - tools/pins/**
       - tools/avg-start.js
       - tools/avg-start.test.js
       - tools/queue/**
@@ -181,7 +184,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js && node lib/term-pins.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         env:

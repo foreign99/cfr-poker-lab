@@ -49,7 +49,10 @@ function validate(q) {
     if (e.counts === false && a !== '1') errs.push(`${at}: a jump round (counts false) runs at alpha 1`);
     if (e.inputs.avgStart && !/^\d+-\d+(:preset|:rounds)?$/.test(e.inputs.avgStart)) errs.push(`${at}: avgStart must look like 6-10 or 6-10:preset`);
     if (e.inputs.avgStart && e.counts !== false) errs.push(`${at}: a round from an averaged start table is a jump round (counts false)`);
-    if (e.status && !['pending', 'dispatched', 'done', 'failed', 'stopped'].includes(e.status)) errs.push(`${at}: unknown status ${e.status}`);
+    if (e.status && !['pending', 'dispatched', 'done', 'failed', 'stopped', 'waived'].includes(e.status)) errs.push(`${at}: unknown status ${e.status}`);
+    // waived: a failed round the owner decided to build on. It keeps its result; the reason goes in waiver. It never counts
+    // toward convergence (only done entries do) and does not halt start().
+    if (e.status === 'waived' && !(typeof e.waiver === 'string' && e.waiver.trim() && e.result)) errs.push(`${at}: a waived entry needs its result and a waiver text`);
   });
   return errs;
 }

@@ -9,7 +9,9 @@
 //       --since <ISO time> --stages <json> --publish true|false --history <dir> --out <dir> [--threads 4]
 //       1. stages: plan, build, shard, merge succeeded; publish succeeded (publish true) or was skipped (publish false).
 //       2. bookkeeping: the newest damped round of the preset's spot in the data is the plan's table round + 1, its parent the plan's table.
+//       2b. pins: with a preset pinTerms file (lib/term-pins.js), every planned group uses its pinned terminal.
 //       3. floor check, "since dispatch" form (results/flopset2/scripts/check-floor-since.js): samples created from --since on.
+//          Every table group must have samples since dispatch; groups that also hold older samples of another terminal are noted.
 //       4. stop rule of record and v2 (tools/flopset2/stop-rule.js) with the stop files of the two rounds before from --history.
 //          A first damped round (no parent) has nothing to compare: the stop rule is not applicable there.
 //       5. hash comparison: every file outside realization-samples/<spotKey>/ must be equal to the base (same paths, same sha1).
@@ -59,6 +61,21 @@ function stageCheck(stages, publish) {
   return fails;
 }
 
+// 3a. Table groups and older samples. round, older: samples ({ group, terminalKey }) created since dispatch and before it.
+// Alarm: a table group with no sample since dispatch (the round did not measure it; it only holds older samples, or none).
+// Note, not an alarm: a group measured this round that also holds older samples of another terminal (a line it measured
+// before, kept on disk; the damp step reads only the plan's terminals). Pure.
+function olderGroups({ round, older, tableGroups }) {
+  const now = new Map();
+  for (const s of round) { if (!now.has(s.group)) now.set(s.group, new Set()); now.get(s.group).add(s.terminalKey); }
+  const unmeasured = tableGroups.filter((g) => !now.has(g)).sort();
+  const alarms = unmeasured.length ? [`table groups with no sample since dispatch: ${unmeasured.join(', ')}`] : [];
+  const other = new Map();
+  for (const s of older) if (now.has(s.group) && !now.get(s.group).has(s.terminalKey)) { if (!other.has(s.group)) other.set(s.group, new Set()); other.get(s.group).add(s.terminalKey); }
+  const notes = [...other.keys()].sort().map((g) => `note: ${g} also holds older samples of another terminal (${[...other.get(g)].join(', ')})`);
+  return { alarms, notes };
+}
+
 // 3. Floor check since the run started (port of results/flopset2/scripts/check-floor-since.js). Returns { alarms, lines }.
 function floorCheck({ dir, key, since, floor }) {
   const RZ = require(path.join(ROOT, 'lib', 'realization'));
@@ -75,8 +92,9 @@ function floorCheck({ dir, key, since, floor }) {
   lines.push(`${round.length} samples since ${since}, ${wrongFloor} without floor ${floor}; ${older.length} older samples; table ${D.version}`);
   if (!round.length) alarms.push('no samples of this round');
   if (wrongFloor) alarms.push(`${wrongFloor} samples without floor ${floor}`);
-  const olderInD = [...new Set(older.map((s) => s.group))].filter((g) => D.groups[g]).sort();
-  if (olderInD.length) alarms.push(`table holds groups with only older samples: ${olderInD.join(', ')}`);
+  const og = olderGroups({ round, older, tableGroups: Object.keys(D.groups) });
+  alarms.push(...og.alarms);
+  lines.push(...og.notes);
   const byGroup = new Map();
   for (const s of round) { if (!byGroup.has(s.group)) byGroup.set(s.group, []); byGroup.get(s.group).push(s); }
   const notInD = [...byGroup.keys()].filter((g) => !D.groups[g]);
@@ -97,6 +115,18 @@ function floorCheck({ dir, key, since, floor }) {
   lines.push(`round groups ${byGroup.size}, table groups ${Object.keys(D.groups).length}, stale classes ${total}`);
   if (total) alarms.push(`${total} stale classes left`);
   return { alarms, lines };
+}
+
+// 2b. Pinned terminals (lib/term-pins.js): with a preset pinTerms file, every planned group must use its pinned terminal and the
+// plan must record that file. Returns alarm strings; none when the preset pins nothing. pins: loaded pin file or null.
+function pinCheck(plan, presetPinTerms, pins) {
+  if (!presetPinTerms) return [];
+  const TP = require(path.join(ROOT, 'lib', 'term-pins'));
+  const out = [];
+  if (plan.pinTerms !== presetPinTerms) out.push(`the plan records pin file ${plan.pinTerms || 'none'}, the preset names ${presetPinTerms}`);
+  if (plan.spotKey && pins.spotKey !== plan.spotKey) out.push(`pin file ${presetPinTerms} is for spot ${pins.spotKey}, the plan for ${plan.spotKey}`);
+  for (const a of TP.planAgainstPins(plan.terminals, pins, plan.excludeGroups || [])) out.push(a);
+  return out;
 }
 
 // 4. Stop rule of record and v2 for round k. Returns { applicable, exit, pass, v2Pass, overshoot, jump, converged, v2Converged, alarms, line, file }.
@@ -146,6 +176,13 @@ function runChecks(o) {
     if (plan.table.round + 1 !== k) fail(`bookkeeping: newest damped round r${two(k)}, the plan used round ${plan.table.round}`);
     if ((D.damped.parent || null) !== (plan.table.version || null)) fail(`bookkeeping: r${two(k)} parent ${D.damped.parent}, the plan used ${plan.table.version}`);
   }
+  // 2b. pinned terminals
+  try {
+    const pinFile = presets[o.preset].pinTerms || null;
+    const pins = pinFile ? require(path.join(ROOT, 'lib', 'term-pins')).loadPins(pinFile) : null;
+    res.pins = { file: pinFile, alarms: pinCheck(plan, pinFile, pins) };
+    for (const a of res.pins.alarms) fail(`pin: ${a}`);
+  } catch (e) { fail(`pin check error: ${e.message}`); }
   // 3. floor
   try { res.floor = floorCheck({ dir: samplesDir, key, since: o.since, floor: o.floor }); for (const a of res.floor.alarms) fail(`floor: ${a}`); } catch (e) { fail(`floor check error: ${e.message}`); }
   // 4. stop rule
@@ -171,6 +208,7 @@ function summaryMd(res) {
     `Round r${two(res.round || 0)} of ${res.spotKey || '?'} (preset ${res.preset}), table ${res.table ? res.table.version : 'none'}, parent ${res.table ? res.table.parent : '-'}.`, '',
     `| check | result |`, `| --- | --- |`,
     `| stages | ${Object.entries(res.stages || {}).map(([k, v]) => `${k} ${v}`).join(', ')} |`,
+    `| pinned terminals | ${!res.pins ? 'not run' : !res.pins.file ? 'none in the preset' : res.pins.alarms.length ? 'ALARM: ' + res.pins.alarms.join('; ') : `all as ${res.pins.file}`} |`,
     `| floor (since dispatch) | ${res.floor ? (res.floor.alarms.length ? 'ALARM: ' + res.floor.alarms.join('; ') : 'no alarm') : 'not run'} |`,
     `| stop rule of record | ${!s.applicable ? (s.reason || 'not run') : s.error ? 'ERROR' : `exit ${s.exit} (${s.pass ? 'pass' : 'fail'})${s.overshoot ? ', overshoot' : ''}${s.jump ? ', jump round' : ''}`} |`,
     `| stop rule v2 (proposal) | ${s.applicable && !s.error ? (s.v2Pass ? 'pass' : 'fail') : '-'} |`,
@@ -207,5 +245,5 @@ function main() {
   return 0;
 }
 
-module.exports = { compareOutside, stageCheck, floorCheck, hashTree, summaryMd };
+module.exports = { compareOutside, stageCheck, floorCheck, olderGroups, pinCheck, hashTree, summaryMd };
 if (require.main === module) { try { process.exit(main()); } catch (e) { console.error(`round-checks: ${e.message || e}`); process.exit(1); } }

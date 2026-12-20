@@ -96,6 +96,38 @@ check('stageCheck: a failed shard or merge is reported', C.stageCheck({ plan: 's
     && r.insideChangedFiles === 2 && r.insideNewDamped.length === 1, JSON.stringify(r));
   check('compareOutside: equal data outside the key gives no difference', C.compareOutside(b, b, 'k1').outside.length === 0);
 }
+// ---- waived entries: a failed round the owner decided to build on ----
+{
+  const q = mkQ([E('a', false), E('b', true), E('c', true)]);
+  q.entries[0].status = 'done';
+  q.entries[1].status = 'failed'; q.entries[1].result = { failures: ['floor: x'] };
+  check('start: a failed entry halts the queue', Q.start(q).action === 'stop');
+  q.entries[1].status = 'waived';
+  check('validate: a waived entry without a waiver text is refused', Q.validate(q).some((x) => /waiver/.test(x)));
+  q.entries[1].waiver = 'kept by decision';
+  check('validate: a waived entry with its result and a waiver text is valid', Q.validate(q).length === 0, Q.validate(q).join('; '));
+  const d = Q.start(q);
+  check('start: a waived entry does not halt; the next pending entry is dispatched', d.action === 'dispatch' && d.entry === 'c');
+  q.entries[2].status = 'dispatched';
+  const d2 = Q.after(q, 'c', '3', okChecks({ exit: 0, pass: true }));
+  check('after: a waived entry never counts as the first of two passes', d2.action !== 'converged');
+}
+
+// ---- round checks: older samples and pinned terminals ----
+{
+  const s = (group, terminalKey) => ({ group, terminalKey });
+  const r = C.olderGroups({ round: [s('A', 't1'), s('B', 't3')], older: [s('A', 't2'), s('A', 't1'), s('X', 't9')], tableGroups: ['A', 'B'] });
+  check('olderGroups: groups measured since dispatch raise no alarm; older samples of another terminal are a note', r.alarms.length === 0 && r.notes.length === 1 && /A also holds older samples of another terminal \(t2\)/.test(r.notes[0]), JSON.stringify(r));
+  const r2 = C.olderGroups({ round: [s('A', 't1')], older: [s('B', 't3')], tableGroups: ['A', 'B'] });
+  check('olderGroups: a table group with no sample since dispatch is an alarm that says so', r2.alarms.length === 1 && /no sample since dispatch: B$/.test(r2.alarms[0]), JSON.stringify(r2));
+  const pins = { file: 'p.json', spotKey: 'k', groups: { A: 't1', B: 't3' } };
+  const plan = { spotKey: 'k', pinTerms: 'p.json', terminals: { t1: { group: 'A' }, t3: { group: 'B' } } };
+  check('pinCheck: no pin file in the preset checks nothing', C.pinCheck(plan, null, null).length === 0);
+  check('pinCheck: a plan on the pins passes', C.pinCheck(plan, 'p.json', pins).length === 0);
+  check('pinCheck: a switched terminal is an alarm', C.pinCheck({ ...plan, terminals: { t2: { group: 'A' }, t3: { group: 'B' } } }, 'p.json', pins).length === 1);
+  check('pinCheck: a plan that did not record the pin file is an alarm', C.pinCheck({ ...plan, pinTerms: undefined }, 'p.json', pins).length === 1);
+}
+
 // ---- the queue files in the repository are valid ----
 for (const f of fs.readdirSync(path.join(__dirname, '..', '..', 'queue')).filter((x) => x.endsWith('.json'))) {
   const q = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'queue', f), 'utf8'));
