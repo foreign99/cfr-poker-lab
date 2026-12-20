@@ -1,0 +1,195 @@
+{
+ "spotKey": "6max-ac48f5b1455a",
+ "round": 25,
+ "table": "damped-r25-c087e1db02be",
+ "iterations": 3000,
+ "rfi": {
+  "UTG": 17.84,
+  "HJ": 20.68,
+  "CO": 26.85,
+  "BTN": 41.72,
+  "SB": 43.62
+ },
+ "charts": {
+  "facing-open:HJ-vs-UTG": {
+   "fold": 91.11,
+   "call": 2.17,
+   "raise": 6.72,
+   "allin": 0
+  },
+  "facing-3bet:UTG-vs-HJ": {
+   "fold": 50.25,
+   "call": 34.57,
+   "raise": 0.01,
+   "allin": 15.17
+  },
+  "facing-open:CO-vs-UTG": {
+   "fold": 88.95,
+   "call": 3.81,
+   "raise": 7.24,
+   "allin": 0
+  },
+  "facing-3bet:UTG-vs-CO": {
+   "fold": 47.91,
+   "call": 36.62,
+   "raise": 0.01,
+   "allin": 15.46
+  },
+  "facing-open:BTN-vs-UTG": {
+   "fold": 86.65,
+   "call": 4.28,
+   "raise": 9.07,
+   "allin": 0
+  },
+  "facing-3bet:UTG-vs-BTN": {
+   "fold": 43.79,
+   "call": 40.47,
+   "raise": 0.01,
+   "allin": 15.72
+  },
+  "facing-open:SB-vs-UTG": {
+   "fold": 90.42,
+   "call": 3.09,
+   "raise": 6.5,
+   "allin": 0
+  },
+  "facing-3bet:UTG-vs-SB": {
+   "fold": 54.46,
+   "call": 33.44,
+   "raise": 0.03,
+   "allin": 12.07
+  },
+  "facing-open:BB-vs-UTG": {
+   "fold": 79.45,
+   "call": 14.6,
+   "raise": 5.94,
+   "allin": 0
+  },
+  "facing-3bet:UTG-vs-BB": {
+   "fold": 52.22,
+   "call": 32.14,
+   "raise": 10.55,
+   "allin": 5.09
+  },
+  "facing-open:CO-vs-HJ": {
+   "fold": 87.66,
+   "call": 2.33,
+   "raise": 10.01,
+   "allin": 0
+  },
+  "facing-3bet:HJ-vs-CO": {
+   "fold": 51.83,
+   "call": 33.31,
+   "raise": 0,
+   "allin": 14.86
+  },
+  "facing-open:BTN-vs-HJ": {
+   "fold": 83.92,
+   "call": 5.28,
+   "raise": 10.81,
+   "allin": 0
+  },
+  "facing-3bet:HJ-vs-BTN": {
+   "fold": 48.5,
+   "call": 35.92,
+   "raise": 0.05,
+   "allin": 15.54
+  },
+  "facing-open:SB-vs-HJ": {
+   "fold": 88.61,
+   "call": 4.11,
+   "raise": 7.28,
+   "allin": 0
+  },
+  "facing-3bet:HJ-vs-SB": {
+   "fold": 55.31,
+   "call": 32.35,
+   "raise": 0.01,
+   "allin": 12.33
+  },
+  "facing-open:BB-vs-HJ": {
+   "fold": 77.61,
+   "call": 15.24,
+   "raise": 7.14,
+   "allin": 0
+  },
+  "facing-3bet:HJ-vs-BB": {
+   "fold": 52.82,
+   "call": 32.56,
+   "raise": 7.63,
+   "allin": 6.99
+  },
+  "facing-open:BTN-vs-CO": {
+   "fold": 82.98,
+   "call": 3.41,
+   "raise": 13.61,
+   "allin": 0
+  },
+  "facing-3bet:CO-vs-BTN": {
+   "fold": 52.06,
+   "call": 29.91,
+   "raise": 0,
+   "allin": 18.03
+  },
+  "facing-open:SB-vs-CO": {
+   "fold": 86.42,
+   "call": 2.57,
+   "raise": 11.01,
+   "allin": 0
+  },
+  "facing-3bet:CO-vs-SB": {
+   "fold": 55.99,
+   "call": 33.05,
+   "raise": 0.01,
+   "allin": 10.95
+  },
+  "facing-open:BB-vs-CO": {
+   "fold": 72.36,
+   "call": 17.29,
+   "raise": 10.35,
+   "allin": 0
+  },
+  "facing-3bet:CO-vs-BB": {
+   "fold": 55.27,
+   "call": 28.52,
+   "raise": 13.4,
+   "allin": 2.8
+  },
+  "facing-open:SB-vs-BTN": {
+   "fold": 82.64,
+   "call": 1.82,
+   "raise": 15.54,
+   "allin": 0
+  },
+  "facing-3bet:BTN-vs-SB": {
+   "fold": 61.85,
+   "call": 24.82,
+   "raise": 0.12,
+   "allin": 13.21
+  },
+  "facing-open:BB-vs-BTN": {
+   "fold": 60.08,
+   "call": 24.43,
+   "raise": 15.49,
+   "allin": 0
+  },
+  "facing-3bet:BTN-vs-BB": {
+   "fold": 55.11,
+   "call": 29.93,
+   "raise": 14.95,
+   "allin": 0.01
+  },
+  "facing-open:BB-vs-SB": {
+   "fold": 43.93,
+   "call": 36.39,
+   "raise": 19.68,
+   "allin": 0
+  },
+  "facing-3bet:SB-vs-BB": {
+   "fold": 53.56,
+   "call": 24.04,
+   "raise": 14.62,
+   "allin": 7.78
+  }
+ }
+}
