@@ -228,9 +228,23 @@
         "publish": "true",
         "tag": "data"
       },
-      "status": "dispatched",
+      "status": "done",
       "dispatchedAt": "2026-12-20T16:01:51.228Z",
-      "alphaUsed": "0.35"
+      "alphaUsed": "0.35",
+      "runId": "50647534721",
+      "finishedAt": "2026-12-20T21:00:04.009Z",
+      "result": {
+        "round": 28,
+        "table": "damped-r28-1eaad53784ff",
+        "failures": [],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": true,
+        "jump": false,
+        "alpha": 0.35
+      }
     }
   ]
 }
