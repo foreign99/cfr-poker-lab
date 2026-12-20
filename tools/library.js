@@ -7,6 +7,11 @@
 //                                [--minFreeGB 12] [--budgetMin 0] [--allowDirty]
 //   node tools/library.js verify --dir <dir> [--spec <spec.json>]
 //   node tools/library.js merge  --spec <spec.json> --out <dir> <shard dir> ...
+//   node tools/library.js pilot-check --spec <v2 spec> --dir <merged pilot dir> [--report <file>] [--shards 20] [--budgetMin 320]
+//   node tools/library.js gate   --spec <v2 spec> --mode <batch-n> --report <pilot report>   (exit 1: batch refused)
+//   node tools/library.js summary --dir <dir>                                               (markdown from LEDGER.csv)
+// plan, solve and merge take --mode pilot|batch-<n> with a library-spec-v2 spec (one tree per pot type, batches,
+// pilot flops); without --mode they cover every job, as for a v1 spec.
 //
 // A job is one match-up and one flop. `solve` skips a job whose packed files and meta exist for the same inputs
 // (resumable), refuses a flop that misses the accuracy target or the rounding limit (nothing is written but
@@ -49,20 +54,57 @@ function flopName(s) {
   return ids.sort((a, b) => b - a).map(cardName).join('');
 }
 
+// library-spec-v1: one tree for every match-up. library-spec-v2: one tree per pot type (trees.SRP, trees['3BP'],
+// trees['4BP'], chosen by the ranges file's potType), match-ups split into batches, and a pilot flop list.
+const POT_TYPES = ['SRP', '3BP', '4BP'];
+function checkTree(tree, where) {
+  if (!tree || typeof tree !== 'object') throw new LibraryError(`${where} is missing`);
+  for (const k of Object.keys(tree)) if (!TREE_KEYS.includes(k)) throw new LibraryError(`tree key ${k} is not known (${where})`);
+}
+
+function checkV2(spec) {
+  for (const k of Object.keys(spec.trees || {})) if (!POT_TYPES.includes(k)) throw new LibraryError(`trees.${k}: pot type must be one of ${POT_TYPES.join(', ')}`);
+  for (const [k, t] of Object.entries(spec.trees || {})) checkTree(t, `trees.${k}`);
+  if (!Array.isArray(spec.batches) || !spec.batches.length) throw new LibraryError('batches missing');
+  const seen = new Set();
+  for (const b of spec.batches) {
+    if (!/^batch-[0-9]+$/.test(b.name)) throw new LibraryError(`batch name ${b.name}: use batch-<n>`);
+    for (const m of b.matchups) {
+      if (!spec.matchups.includes(m)) throw new LibraryError(`${b.name}: match-up ${m} is not in matchups`);
+      if (seen.has(m)) throw new LibraryError(`match-up ${m} is in two batches`);
+      seen.add(m);
+    }
+  }
+  if (seen.size !== spec.matchups.length) throw new LibraryError(`match-ups in no batch: ${spec.matchups.filter((m) => !seen.has(m)).join(', ')}`);
+  if (!spec.pilot || !Array.isArray(spec.pilot.flops) || !spec.pilot.flops.length) throw new LibraryError('pilot.flops missing');
+  spec.pilot.flops = spec.pilot.flops.map(flopName);
+  if (spec.pilot.flops.some((f) => !spec.flops.includes(f))) throw new LibraryError('a pilot flop is not a library flop');
+}
+
 function readSpec(file) {
   const dir = path.dirname(path.resolve(file));
   const spec = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (spec.schema !== 'library-spec-v1') throw new LibraryError(`${file}: schema ${spec.schema}, expected library-spec-v1`);
-  for (const k of ['version', 'ranges', 'matchups', 'flops', 'tree', 'solve', 'export']) if (spec[k] === undefined) throw new LibraryError(`${file}: missing ${k}`);
+  if (spec.schema !== 'library-spec-v1' && spec.schema !== 'library-spec-v2') throw new LibraryError(`${file}: schema ${spec.schema}, expected library-spec-v1 or library-spec-v2`);
+  const treeKey = spec.schema === 'library-spec-v1' ? 'tree' : 'trees';
+  for (const k of ['version', 'ranges', 'matchups', 'flops', treeKey, 'solve', 'export']) if (spec[k] === undefined) throw new LibraryError(`${file}: missing ${k}`);
   if (!/^[a-z0-9][a-z0-9.-]*$/.test(spec.version)) throw new LibraryError(`version ${spec.version}: use lower case letters, digits, dots and dashes`);
-  for (const k of Object.keys(spec.tree)) if (!TREE_KEYS.includes(k)) throw new LibraryError(`tree key ${k} is not known`);
+  if (spec.schema === 'library-spec-v1') checkTree(spec.tree, 'tree');
   if (!(spec.solve.targetExploitability > 0)) throw new LibraryError('solve.targetExploitability missing');
   spec.flops = spec.flops.map(flopName);
   spec.holdoutFlops = (spec.holdoutFlops || []).map(flopName);
   if (new Set([...spec.flops, ...spec.holdoutFlops]).size !== spec.flops.length + spec.holdoutFlops.length) throw new LibraryError('a flop is listed twice');
+  if (spec.schema === 'library-spec-v2') checkV2(spec);
   spec.rangesPath = path.resolve(dir, spec.ranges.file);
   spec.sha256 = OG.sha256(canonicalJson({ ...spec, rangesPath: undefined }));
   return spec;
+}
+
+// The tree a match-up is solved with: the spec's one tree (v1), or the tree of its pot type (v2).
+function treeOf(spec, potType) {
+  if (spec.schema !== 'library-spec-v2') return spec.tree;
+  const t = spec.trees[potType];
+  if (!t) throw new LibraryError(`no tree for pot type ${potType}`);
+  return t;
 }
 
 function readRanges(spec) {
@@ -75,21 +117,38 @@ function readRanges(spec) {
     const h = RZ.rangesHash(m.ranges);
     if (h !== m.rangesHash) throw new LibraryError(`ranges of ${id} hash to ${h}, the file says ${m.rangesHash}`);
   }
+  if (spec.schema === 'library-spec-v2') {
+    for (const id of spec.matchups) {
+      const m = r.matchups[id];
+      if (!m) throw new LibraryError(`match-up ${id} is not in ${path.basename(spec.rangesPath)}`);
+      treeOf(spec, m.potType);
+    }
+  }
   return { ...r, sha256: sha, file: path.basename(spec.rangesPath) };
 }
 
-function jobs(spec) {
+// All jobs of the spec, or of one run mode of a v2 spec: "pilot" (every match-up on the pilot flops) or a batch name.
+function jobs(spec, mode) {
+  let matchups = spec.matchups, flops = spec.flops, holdout = spec.holdoutFlops;
+  if (mode && mode !== 'all') {
+    if (spec.schema !== 'library-spec-v2') throw new LibraryError(`mode ${mode} needs a library-spec-v2 spec`);
+    if (mode === 'pilot') { flops = spec.pilot.flops; holdout = []; } else {
+      const b = spec.batches.find((x) => x.name === mode);
+      if (!b) throw new LibraryError(`no batch ${mode} in the spec (${spec.batches.map((x) => x.name).join(', ')})`);
+      matchups = b.matchups;
+    }
+  }
   const out = [];
-  for (const m of spec.matchups) {
-    for (const f of spec.flops) out.push({ id: `${m}__${f}`, matchup: m, flop: f, role: 'library' });
-    for (const f of spec.holdoutFlops) out.push({ id: `${m}__${f}`, matchup: m, flop: f, role: 'holdout' });
+  for (const m of matchups) {
+    for (const f of flops) out.push({ id: `${m}__${f}`, matchup: m, flop: f, role: 'library' });
+    for (const f of holdout) out.push({ id: `${m}__${f}`, matchup: m, flop: f, role: 'holdout' });
   }
   return out;
 }
 
 function inputsHash(spec, ranges, job) {
   const m = ranges.matchups[job.matchup];
-  return OG.sha256(canonicalJson({ flop: job.flop, matchup: job.matchup, rangesSha256: m.rangesSha256, tree: spec.tree, solve: spec.solve, export: spec.export }));
+  return OG.sha256(canonicalJson({ flop: job.flop, matchup: job.matchup, rangesSha256: m.rangesSha256, tree: treeOf(spec, m.potType), solve: spec.solve, export: spec.export }));
 }
 
 // ---------------------------------------------------------------- provenance
@@ -241,7 +300,7 @@ function verifyJob(dir, metaFile, spec) {
   const header = OG.readSpotHeader(spot);
   if (header.turnsSha256 !== meta.sha256.turns || header.turnsBytes !== turns.length) throw new LibraryError(`${meta.id}: .turns does not match the .spot header`);
   for (const k of ['library', 'flop', 'ranges', 'tree', 'rake', 'solve', 'engine', 'tool', 'solvedAt']) if (header[k] === undefined) throw new LibraryError(`${meta.id}: header has no ${k}`);
-  if (spec && (header.library !== spec.version || canonicalJson(header.tree) !== canonicalJson(spec.tree))) throw new LibraryError(`${meta.id}: header library or tree differs from the spec`);
+  if (spec && (header.library !== spec.version || canonicalJson(header.tree) !== canonicalJson(treeOf(spec, header.matchup.potType)))) throw new LibraryError(`${meta.id}: header library or tree differs from the spec`);
   if (!(header.solve.reachedPctPot <= header.solve.targetPctPot)) throw new LibraryError(`${meta.id}: accuracy ${header.solve.reachedPctPot} above target`);
   const flop = OG.decodeChunk(OG.readFlopChunk(spot, header));
   OG.checkChunk(flop);
@@ -303,7 +362,8 @@ function isDone(out, job, hash) {
 async function solveJob(spec, ranges, job, opt) {
   const m = ranges.matchups[job.matchup];
   if (!m) throw new LibraryError(`match-up ${job.matchup} is not in ${ranges.file}`);
-  const params = { board: job.flop, pot: m.pot, stack: m.stack, oop: m.oop, ip: m.ip, ranges: m.ranges, ...spec.tree,
+  const tree = treeOf(spec, m.potType);
+  const params = { board: job.flop, pot: m.pot, stack: m.stack, oop: m.oop, ip: m.ip, ranges: m.ranges, ...tree,
     targetExploitability: spec.solve.targetExploitability, iterations: spec.solve.iterations, maxSeconds: spec.solve.maxSeconds,
     threads: opt.threads || spec.solve.threads || 4, rakePct: spec.solve.rakePct, rakeCapBb: spec.solve.rakeCapBb,
     maxMemoryMB: spec.solve.maxMemoryMB || 12000, equity: false };
@@ -317,6 +377,8 @@ async function solveJob(spec, ranges, job, opt) {
     if (!(st.exploitabilityPctPot <= spec.solve.targetExploitability)) {
       throw new LibraryError(`accuracy: stopped at ${st.exploitabilityPctPot}% of the pot after ${st.iterations} iterations (${solveSeconds} s); the target is ${spec.solve.targetExploitability}%. Not published.`);
     }
+    const peakLimit = spec.solve.maxPeakRssMB;
+    if (peakLimit && !(st.peakRssMB <= peakLimit)) throw new LibraryError(`memory: peak ${st.peakRssMB} MB, limit ${peakLimit} MB. Not published.`);
     const t1 = Date.now();
     const ex = await sol.exportChunks(spec.export);
     const chunks = { flop: Buffer.from(ex.flop, 'base64'), turns: ex.turns.map((t) => ({ line: t.line, card: t.card, data: Buffer.from(t.data, 'base64') })) };
@@ -330,10 +392,12 @@ async function solveJob(spec, ranges, job, opt) {
     const checkSeconds = Math.round((Date.now() - t2) / 100) / 10;
     const header = {
       schema: 'ogto-pack-v1', library: spec.version, role: job.role, flop: job.flop,
-      matchup: { id: job.matchup, terminalKey: m.terminalKey, oop: m.oop, ip: m.ip, potBb: m.pot, stackBb: m.stack },
+      matchup: { id: job.matchup, terminalKey: m.terminalKey, oop: m.oop, ip: m.ip, potBb: m.pot, stackBb: m.stack,
+        ...(m.potType ? { potType: m.potType, opener: m.opener } : {}) },
       chipsPerBb: SCALE, ogtoVersion: ex.version, strategySteps: ex.steps, export: spec.export,
-      ranges: { file: ranges.file, sha256: ranges.sha256, source: ranges.source, rangesHash: m.rangesHash, rangesSha256: m.rangesSha256, handoff: HANDOFF },
-      tree: spec.tree,
+      ranges: { file: ranges.file, sha256: ranges.sha256, source: ranges.source, rangesHash: m.rangesHash, rangesSha256: m.rangesSha256, handoff: HANDOFF,
+        ...(ranges.inReview ? { inReview: true } : {}) },
+      tree,
       rake: { pct: spec.solve.rakePct, capBb: spec.solve.rakeCapBb, rule: 'min(final pot x pct, cap), at showdown and at a fold (postflop-solver)' },
       solve: { targetPctPot: spec.solve.targetExploitability, reachedPctPot: st.exploitabilityPctPot, iterations: st.iterations, threads: st.threads,
         solveSeconds, exportSeconds, checkSeconds, peakRssMB: st.peakRssMB, memoryMB: st.memoryMB, memoryRawMB: st.memoryRawMB, compressed: st.compressed, combos: st.combos },
@@ -361,7 +425,7 @@ function ledgerRow(job, meta, error) {
 async function runSolve(args) {
   const spec = readSpec(args.spec);
   const ranges = readRanges(spec);
-  let list = jobs(spec);
+  let list = jobs(spec, args.mode);
   if (args.jobs) {
     // the plan's list of missing jobs: shards split that list, not the whole spec
     const want = new Set(JSON.parse(fs.readFileSync(args.jobs, 'utf8')).missingIds);
@@ -421,7 +485,7 @@ async function runSolve(args) {
 function runPlan(args) {
   const spec = readSpec(args.spec);
   const ranges = readRanges(spec);
-  const all = jobs(spec);
+  const all = jobs(spec, args.mode);
   const missing = all.filter((j) => !(args.have && isDone(args.have, j, inputsHash(spec, ranges, j))));
   const n = Math.max(1, Math.min(args.shards || 20, 20, missing.length));
   // shards split the missing jobs round robin (solve --jobs <plan file> --shard i/n)
@@ -462,17 +526,17 @@ function runMerge(args) {
     writeAtomic(path.join(out, 'failed', b.id + '.json'), JSON.stringify({ id: b.id, error: 'verify: ' + b.error }, null, 1));
   }
   const metas = v.ok.map((o) => JSON.parse(fs.readFileSync(path.join(out, 'meta', o.id + '.json'), 'utf8')));
-  const all = jobs(spec);
+  const all = jobs(spec, args.mode);
   const have = new Set(metas.map((m) => m.id));
   const sizes = metas.flatMap((m) => [m.bytes.spot, m.bytes.turns]);
   const failed = fs.existsSync(path.join(out, 'failed')) ? fs.readdirSync(path.join(out, 'failed')).map((f) => JSON.parse(fs.readFileSync(path.join(out, 'failed', f), 'utf8'))) : [];
   const manifest = {
     schema: 'library-manifest-v1', version: spec.version, specSha256: spec.sha256, generatedAt: new Date().toISOString(),
-    tree: spec.tree, solve: spec.solve, export: spec.export, ranges: metas[0] ? metas[0].header.ranges : { file: path.basename(spec.rangesPath), sha256: spec.ranges.sha256 },
+    tree: spec.schema === 'library-spec-v2' ? spec.trees.SRP : spec.tree, ...(spec.trees ? { trees: spec.trees, mode: args.mode || 'all' } : {}), solve: spec.solve, export: spec.export, ranges: metas[0] ? metas[0].header.ranges : { file: path.basename(spec.rangesPath), sha256: spec.ranges.sha256 },
     matchups: spec.matchups, flops: spec.flops, holdoutFlops: spec.holdoutFlops,
     totals: { jobs: all.length, done: metas.length, missing: all.filter((j) => !have.has(j.id)).map((j) => j.id), failed: failed.map((f) => ({ id: f.id, error: f.error })),
       files: sizes.length, bytes: sizes.reduce((s, x) => s + x, 0), largestFileBytes: sizes.length ? Math.max(...sizes) : 0 },
-    entries: metas.map((m) => ({ id: m.id, role: m.role, matchup: m.matchup, flop: m.flop, files: m.files, bytes: m.bytes, sha256: m.sha256, turnChunks: m.turnChunks,
+    entries: metas.map((m) => ({ id: m.id, role: m.role, matchup: m.matchup, ...(m.header.matchup.potType ? { potType: m.header.matchup.potType } : {}), flop: m.flop, files: m.files, bytes: m.bytes, sha256: m.sha256, turnChunks: m.turnChunks,
       reachedPctPot: m.header.solve.reachedPctPot, iterations: m.header.solve.iterations, solveSeconds: m.header.solve.solveSeconds, exportSeconds: m.header.solve.exportSeconds,
       peakRssMB: m.header.solve.peakRssMB, memoryMB: m.header.solve.memoryMB, threads: m.header.solve.threads, maxDriftReachedPct: m.header.drift.maxReachedPct,
       rangesHash: m.header.ranges.rangesHash, forkCommit: m.header.engine.forkCommit, binarySha256: m.header.engine.binarySha256, runner: m.header.host.runner, solvedAt: m.header.solvedAt })),
@@ -497,6 +561,104 @@ function runRanges(args) {
   return 0;
 }
 
+// ---------------------------------------------------------------- pilot report, batch gate, run summary
+
+const PAGES_MAX_FILES = 20000, PAGES_MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+// Checks a merged pilot (mode "pilot" of a v2 spec) and projects every batch from it. A batch may start only when the
+// report passes for the same spec (gate). Projection: per match-up mean seconds per job (solve, export, check) and
+// mean bytes, times the batch's jobs, spread over `shards` runners that each have `budgetMin` minutes.
+function pilotReport(spec, dir, opt) {
+  const shards = opt.shards || 20, budgetMin = opt.budgetMin || 320, use = 0.8;
+  const want = jobs(spec, 'pilot');
+  const v = verifyDir(dir, spec);
+  const metas = new Map(v.ok.map((o) => [o.id, JSON.parse(fs.readFileSync(path.join(dir, 'meta', o.id + '.json'), 'utf8'))]));
+  const checks = [];
+  const add = (name, pass, detail) => checks.push({ name, pass, detail });
+  const missing = want.filter((j) => !metas.has(j.id)).map((j) => j.id);
+  add('every pilot job solved, packed and verified', missing.length === 0 && v.bad.length === 0, missing.length || v.bad.length ? `missing ${missing.join(', ') || 'none'}; verify failed ${v.bad.map((b) => b.id).join(', ') || 'none'}` : `${want.length} jobs`);
+  const per = {};
+  for (const j of want) {
+    const m = metas.get(j.id);
+    if (!m) continue;
+    const s = m.header.solve, p = per[j.matchup] || (per[j.matchup] = { potType: m.header.matchup.potType || null, n: 0, seconds: 0, maxSeconds: 0, bytes: 0, maxPeakRssMB: 0, maxFileBytes: 0, maxDrift: 0, maxReached: 0 });
+    const sec = s.solveSeconds + s.exportSeconds + s.checkSeconds;
+    p.n++; p.seconds += sec; p.maxSeconds = Math.max(p.maxSeconds, sec); p.bytes += m.bytes.spot + m.bytes.turns;
+    p.maxPeakRssMB = Math.max(p.maxPeakRssMB, s.peakRssMB); p.maxFileBytes = Math.max(p.maxFileBytes, m.bytes.spot, m.bytes.turns);
+    p.maxDrift = Math.max(p.maxDrift, m.header.drift.maxReachedPct); p.maxReached = Math.max(p.maxReached, s.reachedPctPot);
+  }
+  const vals = Object.values(per);
+  const worst = (k) => (vals.length ? Math.max(...vals.map((p) => p[k])) : 0);
+  add('accuracy target reached on every pilot job', worst('maxReached') <= spec.solve.targetExploitability, `worst ${worst('maxReached')}% of the pot, target ${spec.solve.targetExploitability}%`);
+  add('rounding drift within the export limit', worst('maxDrift') <= spec.export.maxDriftReachedPct, `worst ${worst('maxDrift')}, limit ${spec.export.maxDriftReachedPct}`);
+  if (spec.solve.maxPeakRssMB) add('peak memory within the limit', worst('maxPeakRssMB') <= spec.solve.maxPeakRssMB, `worst ${worst('maxPeakRssMB')} MB, limit ${spec.solve.maxPeakRssMB} MB`);
+  add('every file under 25 MiB', worst('maxFileBytes') <= PAGES_MAX_FILE_BYTES, `largest ${worst('maxFileBytes')} bytes`);
+  add('no single job longer than the job budget', worst('maxSeconds') / 60 <= budgetMin * use, `longest ${Math.round(worst('maxSeconds'))} s`);
+  const batches = spec.batches.map((b) => {
+    const bj = jobs(spec, b.name);
+    let sec = 0, bytes = 0, known = true;
+    for (const j of bj) {
+      const p = per[j.matchup];
+      if (!p || !p.n) { known = false; continue; }
+      sec += p.seconds / p.n; bytes += p.bytes / p.n;
+    }
+    const perShardMin = sec / 60 / Math.min(shards, bj.length);
+    return { name: b.name, matchups: b.matchups.length, jobs: bj.length, files: 2 * bj.length, runnerHours: +(sec / 3600).toFixed(1), perShardMin: +perShardMin.toFixed(1),
+      wallHours: +(perShardMin / 60).toFixed(1), bytes: Math.round(bytes), known, fits: known && perShardMin <= budgetMin * use };
+  });
+  for (const b of batches) add(`${b.name} fits ${shards} runners at ${Math.round(use * 100)}% of ${budgetMin} min`, b.fits, `${b.perShardMin} min per runner, ${b.runnerHours} runner-hours`);
+  const files = batches.reduce((s, b) => s + b.files, 0);
+  add('whole library under the Pages file limit', files <= PAGES_MAX_FILES - 100, `${files} files`);
+  const r4m = (x) => Math.round(x * 10) / 10;
+  return { schema: 'library-pilot-report-v1', version: spec.version, specSha256: spec.sha256, pass: checks.every((c) => c.pass), shards, budgetMin, checks,
+    perMatchup: Object.fromEntries(Object.entries(per).map(([k, p]) => [k, { potType: p.potType, jobs: p.n, meanSeconds: r4m(p.seconds / p.n), maxSeconds: r4m(p.maxSeconds), meanBytes: Math.round(p.bytes / p.n), maxPeakRssMB: p.maxPeakRssMB, maxDrift: p.maxDrift, maxReached: p.maxReached }])),
+    batches, generatedAt: new Date().toISOString() };
+}
+
+function runPilotCheck(args) {
+  const spec = readSpec(args.spec);
+  const rep = pilotReport(spec, args.dir, { shards: args.shards, budgetMin: args.budgetMin });
+  if (args.report) fs.writeFileSync(args.report, JSON.stringify(rep, null, 1) + '\n');
+  for (const c of rep.checks) console.log(`${c.pass ? 'PASS' : 'FAIL'}  ${c.name}: ${c.detail}`);
+  console.log(`pilot ${rep.pass ? 'passed' : 'FAILED'} for spec ${spec.sha256.slice(0, 12)}`);
+  return rep.pass ? 0 : 1;
+}
+
+// A batch starts only after a passing pilot report of the same spec.
+function gate(spec, mode, report) {
+  if (mode === 'pilot') return null;
+  if (!report) return `no pilot report: run the pilot first`;
+  if (report.schema !== 'library-pilot-report-v1') return `pilot report schema ${report.schema}`;
+  if (report.specSha256 !== spec.sha256) return `the pilot ran on spec ${String(report.specSha256).slice(0, 12)}, this spec is ${spec.sha256.slice(0, 12)}: run the pilot again`;
+  if (!report.pass) return `the pilot failed: ${report.checks.filter((c) => !c.pass).map((c) => c.name).join('; ')}`;
+  return null;
+}
+
+function runGate(args) {
+  const spec = readSpec(args.spec);
+  const report = args.report && fs.existsSync(args.report) ? JSON.parse(fs.readFileSync(args.report, 'utf8')) : null;
+  const why = gate(spec, args.mode, report);
+  console.log(why ? `refused: ${why}` : `${args.mode}: allowed`);
+  return why ? 1 : 0;
+}
+
+// Markdown summary of a solve output's LEDGER.csv (for the job summary on GitHub).
+function summary(dir) {
+  const file = path.join(dir, 'LEDGER.csv');
+  if (!fs.existsSync(file)) return '_No LEDGER.csv: no job ran._\n';
+  const [head, ...rows] = fs.readFileSync(file, 'utf8').trim().split('\n');
+  const keys = head.split(',');
+  const parse = (line) => { const out = [], re = /("([^"]|"")*"|[^,]*)(,|$)/g; let m; while ((m = re.exec(line)) && out.length < keys.length) { out.push(m[1].replace(/^"|"$/g, '').replace(/""/g, '"')); if (!m[3]) break; } return Object.fromEntries(keys.map((k, i) => [k, out[i]])); };
+  const rs = rows.filter(Boolean).map(parse);
+  const ok = rs.filter((r) => r.status === 'ok'), bad = rs.filter((r) => r.status !== 'ok');
+  const max = (k) => (ok.length ? Math.max(...ok.map((r) => Number(r[k]))) : 0);
+  const mean = (k) => (ok.length ? ok.reduce((s, r) => s + Number(r[k]), 0) / ok.length : 0);
+  let md = `| Jobs ok | Failed | Mean solve s | Max solve s | Max peak MB | Max drift | Worst accuracy % pot |\n| --- | --- | --- | --- | --- | --- | --- |\n`;
+  md += `| ${ok.length} | ${bad.length} | ${Math.round(mean('solve_s'))} | ${Math.round(max('solve_s'))} | ${max('peak_rss_mb')} | ${max('max_drift_reached_pct')} | ${max('reached_pct')} |\n`;
+  if (bad.length) md += '\nFailed:\n\n' + bad.map((r) => `- ${r.job}: ${r.error}`).join('\n') + '\n';
+  return md;
+}
+
 // ---------------------------------------------------------------- main
 
 function parseArgs(argv) {
@@ -508,7 +670,7 @@ function parseArgs(argv) {
     const name = k.slice(2);
     if (['threads', 'minFreeGB', 'budgetMin', 'shards'].includes(name)) a[name] = Number(v);
     else if (name === 'only') a.only = v.split(',');
-    else if (['spec', 'out', 'dir', 'have', 'shard', 'extract', 'sha256', 'matchups', 'jobs', 'write'].includes(name)) a[name] = v;
+    else if (['spec', 'out', 'dir', 'have', 'shard', 'extract', 'sha256', 'matchups', 'jobs', 'write', 'mode', 'report'].includes(name)) a[name] = v;
     else throw new Error('unknown argument ' + k);
     i++;
   }
@@ -521,6 +683,9 @@ async function main(argv) {
   if (a.cmd === 'plan') return runPlan(a);
   if (a.cmd === 'solve') { if (!a.spec || !a.out) throw new Error('solve needs --spec and --out'); return runSolve(a); }
   if (a.cmd === 'merge') return runMerge(a);
+  if (a.cmd === 'pilot-check') return runPilotCheck(a);
+  if (a.cmd === 'gate') return runGate(a);
+  if (a.cmd === 'summary') { process.stdout.write(summary(a.dir)); return 0; }
   if (a.cmd === 'verify') {
     const v = verifyDir(a.dir, a.spec ? readSpec(a.spec) : null);
     for (const o of v.ok) console.log(`${o.id}: ok (${o.turnChunks} turn chunks, ${o.sampleNodes} sample nodes)`);
@@ -528,9 +693,9 @@ async function main(argv) {
     if (!v.ok.length && !v.bad.length) { console.error('nothing to verify'); return 1; }
     return v.bad.length ? 1 : 0;
   }
-  throw new Error('usage: node tools/library.js ranges|plan|solve|verify|merge ... (see the top of tools/library.js)');
+  throw new Error('usage: node tools/library.js ranges|plan|solve|verify|merge|pilot-check|gate|summary ... (see the top of tools/library.js)');
 }
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.message || e); process.exit(1); });
 
-module.exports = { main, readSpec, readRanges, jobs, inputsHash, keptIndex, compareNode, verifyJob, verifyDir, flopName, canonicalJson, LibraryError };
+module.exports = { main, readSpec, readRanges, jobs, treeOf, inputsHash, keptIndex, compareNode, verifyJob, verifyDir, flopName, canonicalJson, pilotReport, gate, summary, LibraryError };
