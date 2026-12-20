@@ -110,7 +110,10 @@
         "fresh": "false",
         "publish": "true",
         "tag": "data"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-20T02:13:30.842Z",
+      "alphaUsed": "0.35"
     },
     {
       "id": "k093-c3",
