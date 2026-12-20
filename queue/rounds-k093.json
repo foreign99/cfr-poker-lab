@@ -69,9 +69,25 @@
         "publish": "true",
         "tag": "data"
       },
-      "status": "dispatched",
+      "status": "failed",
       "dispatchedAt": "2026-12-19T20:39:09.735Z",
-      "alphaUsed": "0.35"
+      "alphaUsed": "0.35",
+      "runId": "50537051371",
+      "finishedAt": "2026-12-20T01:19:26.698Z",
+      "result": {
+        "round": 24,
+        "table": "damped-r24-d39e5c15668e",
+        "failures": [
+          "floor: table holds groups with only older samples: 4BP BB vs SB"
+        ],
+        "stopApplicable": true,
+        "stopExit": 2,
+        "pass": false,
+        "v2Pass": false,
+        "overshoot": false,
+        "jump": false,
+        "alpha": 0.35
+      }
     },
     {
       "id": "k093-c2",
