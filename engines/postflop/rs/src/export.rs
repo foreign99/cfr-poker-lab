@@ -15,6 +15,8 @@ const MAGIC: &[u8; 4] = b"OGTO";
 pub struct ExportOptions {
     pub steps: u32,
     pub prune_below: f64,
+    /// Keep fold, check and call at any frequency, so every decision offers its passive choices and their lines.
+    pub keep_passive: bool,
     pub turn_line_min_reach: f64,
     pub drift_reach: f64,
 }
@@ -28,6 +30,7 @@ impl ExportOptions {
         Ok(ExportOptions {
             steps,
             prune_below: v["pruneBelow"].as_f64().unwrap_or(0.03),
+            keep_passive: v["keepPassive"].as_bool().unwrap_or(false),
             turn_line_min_reach: v["turnLineMinReach"].as_f64().unwrap_or(0.01),
             drift_reach: v["driftReach"].as_f64().unwrap_or(0.10),
         })
@@ -180,6 +183,21 @@ fn nearest_kept(i: usize, actions: &[Action], kept: &[usize]) -> usize {
     best.0
 }
 
+fn is_passive(a: Action) -> bool {
+    matches!(a, Action::Fold | Action::Check | Action::Call)
+}
+
+/// Indices of the actions the chunk stores: those played at least `prune_below` of the time, plus fold, check and
+/// call when `keep_passive` is set. Never empty: with nothing kept, the most played action stays.
+fn kept_actions(agg: &[f64], actions: &[Action], opt: &ExportOptions) -> Vec<usize> {
+    let mut kept: Vec<usize> =
+        (0..actions.len()).filter(|&a| agg[a] >= opt.prune_below || (opt.keep_passive && is_passive(actions[a]))).collect();
+    if kept.is_empty() {
+        kept.push((0..actions.len()).max_by(|&a, &b| agg[a].total_cmp(&agg[b])).unwrap_or(0));
+    }
+    kept
+}
+
 fn walk(game: &mut PostFlopGame, w: &mut Walk, slugs: &mut Vec<String>) -> Result<u16, String> {
     let (pot, stack) = pot_stack(game);
     let (pot16, stack16) = (u16_checked(pot as i64, "pot")?, u16_checked(stack as i64, "stack")?);
@@ -221,10 +239,7 @@ fn walk(game: &mut PostFlopGame, w: &mut Walk, slugs: &mut Vec<String>) -> Resul
             *g = (0..n).map(|h| strategy[a * n + h] as f64 * weights[h] as f64).sum::<f64>() / wt;
         }
     }
-    let mut kept: Vec<usize> = (0..na).filter(|&a| agg[a] >= w.opt.prune_below).collect();
-    if kept.is_empty() {
-        kept.push((0..na).max_by(|&a, &b| agg[a].total_cmp(&agg[b])).unwrap_or(0));
-    }
+    let kept = kept_actions(&agg, &actions, w.opt);
     let remap: Vec<usize> = (0..na)
         .map(|a| kept.iter().position(|&k| k == a).unwrap_or_else(|| nearest_kept(a, &actions, &kept)))
         .collect();
@@ -416,7 +431,7 @@ pub fn export(game: &mut PostFlopGame, expl_pct: f64, is16: bool, opt: &ExportOp
         "maxDriftPct": (max_drift * 1000.0).round() / 1000.0,
         "maxDriftReachedPct": (max_drift_reached * 1000.0).round() / 1000.0,
         "maxPruneShiftPct": (max_prune * 1000.0).round() / 1000.0,
-        "pruneBelow": opt.prune_below, "turnLineMinReach": opt.turn_line_min_reach, "driftReach": opt.drift_reach,
+        "pruneBelow": opt.prune_below, "keepPassive": opt.keep_passive, "turnLineMinReach": opt.turn_line_min_reach, "driftReach": opt.drift_reach,
     }))
 }
 
@@ -435,6 +450,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn opts(keep_passive: bool) -> ExportOptions {
+        ExportOptions { steps: 100, prune_below: 0.03, keep_passive, turn_line_min_reach: 0.01, drift_reach: 0.1 }
+    }
+
+    #[test]
+    fn rare_call_is_dropped_unless_passive_actions_are_kept() {
+        let actions = [Action::Fold, Action::Call, Action::Raise(600)];
+        let agg = [0.40, 0.01, 0.59];
+        assert_eq!(kept_actions(&agg, &actions, &opts(false)), vec![0, 2]);
+        assert_eq!(kept_actions(&agg, &actions, &opts(true)), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn rare_check_is_kept_and_rare_bets_still_drop() {
+        let actions = [Action::Check, Action::Bet(200), Action::Bet(450), Action::AllIn(9000)];
+        let agg = [0.0, 0.02, 0.97, 0.01];
+        assert_eq!(kept_actions(&agg, &actions, &opts(true)), vec![0, 2]);
+        assert_eq!(kept_actions(&agg, &actions, &opts(false)), vec![2]);
+    }
+
+    #[test]
+    fn nothing_over_the_floor_keeps_the_most_played_action() {
+        let actions = [Action::Bet(200), Action::AllIn(9000)];
+        assert_eq!(kept_actions(&[0.02, 0.01], &actions, &opts(true)), vec![0]);
+    }
+
+    #[test]
+    fn keep_passive_defaults_off_so_old_specs_export_the_same() {
+        let o = ExportOptions::from_json(&json!({ "steps": 100 })).unwrap();
+        assert!(!o.keep_passive);
+        assert!(ExportOptions::from_json(&json!({ "keepPassive": true })).unwrap().keep_passive);
     }
 
     #[test]
