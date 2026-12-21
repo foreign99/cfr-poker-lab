@@ -6,8 +6,13 @@ name: Library v2
 #             then uploads pilot-report-<first 12 hex of the spec's sha256>.json to the pre-release library-v2
 #   batch-N   the batch's match-ups on all flops; refused unless library-v2 holds a passing pilot report for this
 #             same spec; uploads the batch's tar, manifest and ledger to library-v2 when the batch is complete
-# Every run refuses to start while a Precompute run is queued or in progress. Runs never replace a release asset and
+# Every run refuses to start while a Precompute run is queued or in progress. Runs never replace a batch asset and
 # never touch any release but library-v2. An unfinished batch resumes from its last merged artifact when run again.
+# The gate is per batch: a batch may start when its own match-ups passed the pilot. A batch is uploaded when at most
+# 2% of its solves were refused; the manifest lists those under totals.failed.
+# `then` queues more runs: each one starts when the run before it has uploaded. A run that left jobs over (time
+# budget) starts itself again, at most twice. The code always comes from branch library-v2, whatever branch the
+# run is started on.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +21,14 @@ on:
         type: choice
         options: [pilot, batch-1, batch-2, batch-3, batch-4]
         default: pilot
+      then:
+        description: Runs to start after this one, in order, separated by commas (may be empty)
+        type: string
+        default: ''
+      attempt:
+        description: Leave at 1 (counts automatic restarts)
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -25,6 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  BRANCH: library-v2
   SPEC: v2
   TAG: library-v2
   SHARDS: 20
@@ -45,6 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.BRANCH }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -102,6 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.BRANCH }}
           persist-credentials: false
       - name: Install Rust (stable)
         run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -132,6 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.BRANCH }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -179,9 +196,12 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' && needs.shard.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      state: ${{ steps.merge.outputs.state }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.BRANCH }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -195,11 +215,18 @@ jobs:
           name: library-v2-plan
           path: prev
       - name: Merge and verify (earlier output of this run first, then the shards)
+        id: merge
         env:
           RUN: ${{ inputs.run }}
         run: |
           mkdir -p shards prev/library-out
-          node tools/library.js merge --spec "library/specs/$SPEC.json" --mode "$RUN" --out library-out prev/library-out shards/*/
+          # the pilot keeps every refused solve for the per-batch verdict; a batch may lose 2% of its solves
+          allow=2; [ "$RUN" != pilot ] || allow=100
+          code=0
+          node tools/library.js merge --spec "library/specs/$SPEC.json" --mode "$RUN" --out library-out --allowFailedPct "$allow" prev/library-out shards/*/ || code=$?
+          # left-over jobs are not an error of this job: nothing is uploaded, and the last job starts the run again
+          if [ "$code" = 2 ]; then echo "state=resume" >> "$GITHUB_OUTPUT"; echo "::warning::jobs were left over: this run has to start again"; exit 0; fi
+          exit "$code"
       - name: Run summary
         if: always()
         run: |
@@ -237,7 +264,7 @@ jobs:
   publish:
     name: Upload to the pre-release library-v2
     needs: [plan, merge]
-    if: ${{ !cancelled() && needs.merge.result == 'success' }}
+    if: ${{ !cancelled() && needs.merge.result == 'success' && needs.merge.outputs.state != 'resume' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -245,6 +272,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.BRANCH }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -258,13 +286,56 @@ jobs:
         run: |
           case "$TAG" in library-v2) ;; *) echo "::error::tag $TAG is not library-v2"; exit 1 ;; esac
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "Solved flop library v2 (In review ranges)" --prerelease --latest=false --target "$GITHUB_SHA" \
-              --notes "Built on In review preflop ranges. Spec library/specs/$SPEC.json at $GITHUB_SHA; each batch's manifest names the table its ranges came from."
+            gh release create "$TAG" --title "Solved flop library v2 (In review ranges)" --prerelease --latest=false --target "$(git rev-parse HEAD)" \
+              --notes "Built on In review preflop ranges. Spec library/specs/$SPEC.json at $(git rev-parse HEAD); each batch's manifest names the table its ranges came from."
           fi
           test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true || { echo "::error::$TAG is not a pre-release: not touched"; exit 1; }
-          if [ "$RUN" = pilot ]; then files="$(ls art/dist/pilot-report-*.json) art/dist/pilot-manifest.json art/dist/pilot-LEDGER.csv"; else files=$(ls art/dist/*); fi
+          if [ "$RUN" = pilot ]; then
+            # the report is small and named after the spec: a new pilot of the same spec replaces it
+            gh release upload "$TAG" art/dist/pilot-report-*.json --clobber
+            exit 0
+          fi
+          files=$(ls art/dist/*)
           have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for f in $files; do
             if echo "$have" | grep -qx "$(basename "$f")"; then echo "::error::$(basename "$f") is already in $TAG: not replaced"; exit 1; fi
           done
           gh release upload "$TAG" $files
+
+  next:
+    name: Start the next run
+    needs: [plan, merge, publish]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.then != '' || needs.merge.outputs.state == 'resume') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run, or this run again when jobs were left over
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+          THEN: ${{ inputs.then }}
+          ATTEMPT: ${{ inputs.attempt }}
+          STATE: ${{ needs.merge.outputs.state }}
+          PUBLISHED: ${{ needs.publish.result }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          REF: ${{ github.ref_name }}
+        run: |
+          known() { case "$1" in pilot|batch-1|batch-2|batch-3|batch-4) return 0 ;; *) return 1 ;; esac; }
+          case "$ATTEMPT" in 1|2|3) ;; *) ATTEMPT=1 ;; esac
+          if [ "$PUBLISHED" = success ] || [ "$COUNT" = 0 ]; then
+            next=${THEN%%,*}; rest=''
+            case "$THEN" in *,*) rest=${THEN#*,} ;; esac
+            if [ -z "$next" ]; then echo "nothing queued after $RUN"; exit 0; fi
+            known "$next" || { echo "::error::unknown run '$next' in the list"; exit 1; }
+            gh workflow run library-v2.yml --ref "$REF" -f run="$next" -f then="$rest" -f attempt=1
+            echo "Started $next. Queued after it: ${rest:-nothing}." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$STATE" = resume ] && [ "$ATTEMPT" -lt 3 ]; then
+            gh workflow run library-v2.yml --ref "$REF" -f run="$RUN" -f then="$THEN" -f attempt="$((ATTEMPT + 1))"
+            echo "Jobs were left over. Started $RUN again (attempt $((ATTEMPT + 1)))." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$RUN did not upload, so the queue stops here. Queued and not started: ${THEN:-nothing}." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
