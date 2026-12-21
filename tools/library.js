@@ -6,7 +6,7 @@
 //   node tools/library.js solve  --spec <spec.json> --out <dir> [--jobs <plan.json>] [--shard i/n] [--only id,...] [--threads 4]
 //                                [--minFreeGB 12] [--budgetMin 0] [--allowDirty]
 //   node tools/library.js verify --dir <dir> [--spec <spec.json>]
-//   node tools/library.js merge  --spec <spec.json> --out <dir> <shard dir> ...
+//   node tools/library.js merge  --spec <spec.json> --out <dir> [--mode <run>] [--allowFailedPct 0] <shard dir> ...   (exit 2: jobs not attempted yet)
 //   node tools/library.js pilot-check --spec <v2 spec> --dir <merged pilot dir> [--report <file>] [--shards 20] [--budgetMin 320]
 //   node tools/library.js gate   --spec <v2 spec> --mode <batch-n> --report <pilot report>   (exit 1: batch refused)
 //   node tools/library.js summary --dir <dir>                                               (markdown from LEDGER.csv)
@@ -544,7 +544,14 @@ function runMerge(args) {
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
   console.log(`[library] merged ${metas.length}/${all.length} job(s); ${v.bad.length} failed verify; ${failed.length} failed in all; ${manifest.totals.files} files, ${manifest.totals.bytes} bytes, largest ${manifest.totals.largestFileBytes}`);
   for (const b of v.bad) console.error(`*** VERIFY FAILED ${b.id}: ${b.error}`);
-  return v.bad.length || failed.length || manifest.totals.missing.length ? 1 : 0;
+  // 0: complete, or no more refused solves than --allowFailedPct of the jobs. 2: jobs not attempted yet, run again to
+  // resume. 1: more refused solves than allowed. A refused solve is never packed, so the manifest lists it under failed.
+  const failedIds = new Set(failed.map((f) => f.id));
+  const notTried = manifest.totals.missing.filter((id) => !failedIds.has(id));
+  const allowed = Math.floor(((args.allowFailedPct || 0) / 100) * all.length);
+  if (notTried.length) { console.log(`[library] ${notTried.length} job(s) not attempted yet: run again to resume`); return 2; }
+  if (failed.length > allowed) { console.error(`*** ${failed.length} refused solve(s), ${allowed} allowed`); return 1; }
+  return 0;
 }
 
 function runRanges(args) {
@@ -606,9 +613,28 @@ function pilotReport(spec, dir, opt) {
     return { name: b.name, matchups: b.matchups.length, jobs: bj.length, files: 2 * bj.length, runnerHours: +(sec / 3600).toFixed(1), perShardMin: +perShardMin.toFixed(1),
       wallHours: +(perShardMin / 60).toFixed(1), bytes: Math.round(bytes), known, fits: known && perShardMin <= budgetMin * use };
   });
+  // A batch may start when its own match-ups passed every per-job check and its projection fits, whatever the others did.
+  for (const b of batches) {
+    const names = spec.batches.find((x) => x.name === b.name).matchups;
+    const why = [];
+    const gone = missing.filter((id) => names.includes(id.split('__')[0]));
+    const bad = v.bad.filter((x) => names.includes(String(x.id).split('__')[0]));
+    if (gone.length || bad.length) why.push(`pilot jobs missing or not verified: ${[...gone, ...bad.map((x) => x.id)].join(', ')}`);
+    const top = (k) => Math.max(0, ...names.map((m) => (per[m] ? per[m][k] : 0)));
+    if (top('maxReached') > spec.solve.targetExploitability) why.push(`accuracy ${top('maxReached')}% of the pot`);
+    if (top('maxDrift') > spec.export.maxDriftReachedPct) why.push(`rounding drift ${top('maxDrift')}`);
+    if (spec.solve.maxPeakRssMB && top('maxPeakRssMB') > spec.solve.maxPeakRssMB) why.push(`peak memory ${top('maxPeakRssMB')} MB`);
+    if (top('maxFileBytes') > PAGES_MAX_FILE_BYTES) why.push(`a file of ${top('maxFileBytes')} bytes`);
+    if (top('maxSeconds') / 60 > budgetMin * use) why.push(`a job of ${Math.round(top('maxSeconds'))} s`);
+    if (!b.fits) why.push(`does not fit: ${b.perShardMin} min per runner`);
+    b.why = why;
+    b.pass = why.length === 0;
+  }
   for (const b of batches) add(`${b.name} fits ${shards} runners at ${Math.round(use * 100)}% of ${budgetMin} min`, b.fits, `${b.perShardMin} min per runner, ${b.runnerHours} runner-hours`);
   const files = batches.reduce((s, b) => s + b.files, 0);
-  add('whole library under the Pages file limit', files <= PAGES_MAX_FILES - 100, `${files} files`);
+  const filesFit = files <= PAGES_MAX_FILES - 100;
+  add('whole library under the Pages file limit', filesFit, `${files} files`);
+  if (!filesFit) for (const b of batches) { b.pass = false; b.why.push(`the library would have ${files} files`); }
   const r4m = (x) => Math.round(x * 10) / 10;
   return { schema: 'library-pilot-report-v1', version: spec.version, specSha256: spec.sha256, pass: checks.every((c) => c.pass), shards, budgetMin, checks,
     perMatchup: Object.fromEntries(Object.entries(per).map(([k, p]) => [k, { potType: p.potType, jobs: p.n, meanSeconds: r4m(p.seconds / p.n), maxSeconds: r4m(p.maxSeconds), meanBytes: Math.round(p.bytes / p.n), maxPeakRssMB: p.maxPeakRssMB, maxDrift: p.maxDrift, maxReached: p.maxReached }])),
@@ -620,17 +646,21 @@ function runPilotCheck(args) {
   const rep = pilotReport(spec, args.dir, { shards: args.shards, budgetMin: args.budgetMin });
   if (args.report) fs.writeFileSync(args.report, JSON.stringify(rep, null, 1) + '\n');
   for (const c of rep.checks) console.log(`${c.pass ? 'PASS' : 'FAIL'}  ${c.name}: ${c.detail}`);
+  for (const b of rep.batches) console.log(`${b.pass ? 'ALLOWED' : 'REFUSED'}  ${b.name}${b.pass ? '' : ': ' + b.why.join('; ')}`);
   console.log(`pilot ${rep.pass ? 'passed' : 'FAILED'} for spec ${spec.sha256.slice(0, 12)}`);
-  return rep.pass ? 0 : 1;
+  // The report is kept when at least one batch may start; the gate then decides batch by batch.
+  return rep.batches.some((b) => b.pass) ? 0 : 1;
 }
 
-// A batch starts only after a passing pilot report of the same spec.
+// A batch starts only after a pilot report of the same spec in which that batch's own match-ups passed.
 function gate(spec, mode, report) {
   if (mode === 'pilot') return null;
   if (!report) return `no pilot report: run the pilot first`;
   if (report.schema !== 'library-pilot-report-v1') return `pilot report schema ${report.schema}`;
   if (report.specSha256 !== spec.sha256) return `the pilot ran on spec ${String(report.specSha256).slice(0, 12)}, this spec is ${spec.sha256.slice(0, 12)}: run the pilot again`;
-  if (!report.pass) return `the pilot failed: ${report.checks.filter((c) => !c.pass).map((c) => c.name).join('; ')}`;
+  const batch = (report.batches || []).find((b) => b.name === mode);
+  if (!batch) return `the pilot report has no batch ${mode}`;
+  if (!batch.pass) return `the pilot failed for ${mode}: ${(batch.why || []).join('; ') || 'no reason recorded'}`;
   return null;
 }
 
@@ -668,7 +698,7 @@ function parseArgs(argv) {
     if (k === '--allowDirty') { a.allowDirty = true; continue; }
     if (!k.startsWith('--')) { a.rest.push(k); continue; }
     const name = k.slice(2);
-    if (['threads', 'minFreeGB', 'budgetMin', 'shards'].includes(name)) a[name] = Number(v);
+    if (['threads', 'minFreeGB', 'budgetMin', 'shards', 'allowFailedPct'].includes(name)) a[name] = Number(v);
     else if (name === 'only') a.only = v.split(',');
     else if (['spec', 'out', 'dir', 'have', 'shard', 'extract', 'sha256', 'matchups', 'jobs', 'write', 'mode', 'report'].includes(name)) a[name] = v;
     else throw new Error('unknown argument ' + k);
