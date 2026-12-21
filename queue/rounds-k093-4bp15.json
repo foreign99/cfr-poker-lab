@@ -29,7 +29,10 @@
         "publish": "true",
         "tag": "data",
         "avgStart": "25-28:preset"
-      }
+      },
+      "status": "dispatched",
+      "dispatchedAt": "2026-12-21T14:26:04.070Z",
+      "alphaUsed": "1"
     },
     {
       "id": "4bp15-c1",
