@@ -1,0 +1,341 @@
+name: Library v2
+
+# Solved flop library v2 (spec library/specs/v2.json, tools/library.js), on GitHub-hosted runners.
+# One choice starts a run:
+#   pilot     every match-up on the spec's 3 pilot flops; passes only when every check of `pilot-check` passes, and
+#             then uploads pilot-report-<first 12 hex of the spec's sha256>.json to the pre-release library-v2
+#   batch-N   the batch's match-ups on all flops; refused unless library-v2 holds a passing pilot report for this
+#             same spec; uploads the batch's tar, manifest and ledger to library-v2 when the batch is complete
+# Every run refuses to start while a Precompute run is queued or in progress. Runs never replace a batch asset and
+# never touch any release but library-v2. An unfinished batch resumes from its last merged artifact when run again.
+# The gate is per batch: a batch may start when its own match-ups passed the pilot. A batch is uploaded when at most
+# 2% of its solves were refused; the manifest lists those under totals.failed.
+# `then` queues more runs: each one starts when the run before it has uploaded. A run that left jobs over (time
+# budget) starts itself again, at most twice. The code always comes from branch library-v2, whatever branch the
+# run is started on.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: What to run (start with the pilot)
+        type: choice
+        options: [pilot, batch-1, batch-2, batch-3, batch-4]
+        default: pilot
+      then:
+        description: Runs to start after this one, in order, separated by commas (may be empty)
+        type: string
+        default: ''
+      attempt:
+        description: Leave at 1 (counts automatic restarts)
+        type: string
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-v2
+  cancel-in-progress: false
+
+env:
+  BRANCH: library-v2
+  SPEC: v2
+  TAG: library-v2
+  SHARDS: 20
+  THREADS: 4
+  BUDGET_MIN: 320
+
+jobs:
+  plan:
+    name: Plan (${{ inputs.run }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Refuse while Precompute is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          busy=0
+          for s in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GH_REPO/actions/workflows/precompute.yml/runs?status=$s&per_page=1" --jq '.total_count')
+            busy=$((busy + n))
+          done
+          if [ "$busy" != 0 ]; then echo "::error::Precompute has $busy run(s) queued or in progress: not starting. Run this again when it has finished."; exit 1; fi
+      - name: Gate (a batch needs a passing pilot of this spec)
+        if: inputs.run != 'pilot'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          mkdir -p gate
+          sha=$(node -p "require('./tools/library').readSpec('library/specs/$SPEC.json').sha256.slice(0, 12)")
+          gh release download "$TAG" -p "pilot-report-$sha.json" -D gate 2>/dev/null || echo "no pilot report for spec $sha in $TAG"
+          node tools/library.js gate --spec "library/specs/$SPEC.json" --mode "$RUN" --report "gate/pilot-report-$sha.json"
+      - name: Download the last merged output of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          mkdir -p prev
+          id=$(gh api "repos/$GH_REPO/actions/artifacts?name=library-$SPEC-$RUN&per_page=1" --jq '.artifacts[0] | select(.expired == false) | .id' || true)
+          if [ -n "$id" ]; then
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > prev.zip && unzip -q prev.zip -d prev && echo "resuming from artifact $id"
+          fi
+          mkdir -p prev/library-out
+      - name: Plan
+        id: plan
+        env:
+          RUN: ${{ inputs.run }}
+        run: node tools/library.js plan --spec "library/specs/$SPEC.json" --mode "$RUN" --shards "$SHARDS" --have prev/library-out --write prev/plan.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-v2-plan
+          path: prev
+          if-no-files-found: error
+          retention-days: 2
+
+  build:
+    name: Build engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - name: Install Rust (stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engines/postflop/rs
+      - name: Build and test
+        run: |
+          cargo build --release --locked --manifest-path engines/postflop/rs/Cargo.toml
+          cargo test --release --locked --lib --manifest-path engines/postflop/rs/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-v2-engine
+          path: engines/postflop/rs/target/release/postflop-engine
+          if-no-files-found: error
+          retention-days: 1
+
+  shard:
+    name: Shard ${{ matrix.name }}
+    needs: [plan, build]
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-v2-engine
+          path: ${{ runner.temp }}/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-v2-plan
+          path: ${{ runner.temp }}/plan
+      - name: Unit tests
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+        run: |
+          chmod +x "$POSTFLOP_BIN"
+          node tools/library.test.js
+          node tools/library-v2.test.js
+      - name: Solve
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+          SHARD: ${{ matrix.shard }}
+          RUN: ${{ inputs.run }}
+        run: |
+          nproc; free -m
+          node tools/library.js solve --spec "library/specs/$SPEC.json" --mode "$RUN" --out out --jobs "$RUNNER_TEMP/plan/plan.json" --shard "$SHARD" \
+            --threads "$THREADS" --budgetMin "$BUDGET_MIN" --minFreeGB 4
+      - name: Per-solve checks
+        if: always()
+        run: |
+          echo "### Shard ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          node tools/library.js summary --dir out >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: library-v2-shard-${{ matrix.name }}
+          path: out
+          if-no-files-found: warn
+          retention-days: 7
+
+  merge:
+    name: Merge, verify and check
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      state: ${{ steps.merge.outputs.state }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: library-v2-shard-*
+          path: shards
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-v2-plan
+          path: prev
+      - name: Merge and verify (earlier output of this run first, then the shards)
+        id: merge
+        env:
+          RUN: ${{ inputs.run }}
+        run: |
+          mkdir -p shards prev/library-out
+          # the pilot keeps every refused solve for the per-batch verdict; a batch may lose 2% of its solves
+          allow=2; [ "$RUN" != pilot ] || allow=100
+          code=0
+          node tools/library.js merge --spec "library/specs/$SPEC.json" --mode "$RUN" --out library-out --allowFailedPct "$allow" prev/library-out shards/*/ || code=$?
+          # left-over jobs are not an error of this job: nothing is uploaded, and the last job starts the run again
+          if [ "$code" = 2 ]; then echo "state=resume" >> "$GITHUB_OUTPUT"; echo "::warning::jobs were left over: this run has to start again"; exit 0; fi
+          exit "$code"
+      - name: Run summary
+        if: always()
+        run: |
+          echo "## ${{ inputs.run }}: all shards" >> "$GITHUB_STEP_SUMMARY"
+          node tools/library.js summary --dir library-out >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Pilot checks (the report is named after the spec's sha256, so a changed spec needs a new pilot)
+        if: always() && inputs.run == 'pilot'
+        run: |
+          set -o pipefail
+          sha=$(node -p "require('./tools/library').readSpec('library/specs/$SPEC.json').sha256.slice(0, 12)")
+          node tools/library.js pilot-check --spec "library/specs/$SPEC.json" --dir library-out --report "library-out/pilot-report-$sha.json" \
+            --shards "$SHARDS" --budgetMin "$BUDGET_MIN" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Pack
+        if: always()
+        env:
+          RUN: ${{ inputs.run }}
+        run: |
+          mkdir -p dist
+          test -d library-out/files && tar -cf "dist/library-$SPEC-$RUN.tar" -C library-out files manifest.json LEDGER.csv
+          cp library-out/manifest.json "dist/$RUN-manifest.json" || true
+          cp library-out/LEDGER.csv "dist/$RUN-LEDGER.csv" || true
+          cp library-out/pilot-report-*.json dist/ 2>/dev/null || true
+          (cd dist && sha256sum * > "$RUN-SHA256SUMS") || true
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: library-${{ env.SPEC }}-${{ inputs.run }}
+          path: |
+            dist
+            library-out
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    name: Upload to the pre-release library-v2
+    needs: [plan, merge]
+    if: ${{ !cancelled() && needs.merge.result == 'success' && needs.merge.outputs.state != 'resume' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: library-${{ env.SPEC }}-${{ inputs.run }}
+          path: art
+      - name: Upload (new pre-release tag library-v2 only; an existing asset is never replaced)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          case "$TAG" in library-v2) ;; *) echo "::error::tag $TAG is not library-v2"; exit 1 ;; esac
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "Solved flop library v2 (In review ranges)" --prerelease --latest=false --target "$(git rev-parse HEAD)" \
+              --notes "Built on In review preflop ranges. Spec library/specs/$SPEC.json at $(git rev-parse HEAD); each batch's manifest names the table its ranges came from."
+          fi
+          test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true || { echo "::error::$TAG is not a pre-release: not touched"; exit 1; }
+          if [ "$RUN" = pilot ]; then
+            # the report is small and named after the spec: a new pilot of the same spec replaces it
+            gh release upload "$TAG" art/dist/pilot-report-*.json --clobber
+            exit 0
+          fi
+          files=$(ls art/dist/*)
+          have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for f in $files; do
+            if echo "$have" | grep -qx "$(basename "$f")"; then echo "::error::$(basename "$f") is already in $TAG: not replaced"; exit 1; fi
+          done
+          gh release upload "$TAG" $files
+
+  next:
+    name: Start the next run
+    needs: [plan, merge, publish]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.then != '' || needs.merge.outputs.state == 'resume') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run, or this run again when jobs were left over
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+          THEN: ${{ inputs.then }}
+          ATTEMPT: ${{ inputs.attempt }}
+          STATE: ${{ needs.merge.outputs.state }}
+          PUBLISHED: ${{ needs.publish.result }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          REF: ${{ github.ref_name }}
+        run: |
+          known() { case "$1" in pilot|batch-1|batch-2|batch-3|batch-4) return 0 ;; *) return 1 ;; esac; }
+          case "$ATTEMPT" in 1|2|3) ;; *) ATTEMPT=1 ;; esac
+          if [ "$PUBLISHED" = success ] || [ "$COUNT" = 0 ]; then
+            next=${THEN%%,*}; rest=''
+            case "$THEN" in *,*) rest=${THEN#*,} ;; esac
+            if [ -z "$next" ]; then echo "nothing queued after $RUN"; exit 0; fi
+            known "$next" || { echo "::error::unknown run '$next' in the list"; exit 1; }
+            gh workflow run library-v2.yml --ref "$REF" -f run="$next" -f then="$rest" -f attempt=1
+            echo "Started $next. Queued after it: ${rest:-nothing}." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$STATE" = resume ] && [ "$ATTEMPT" -lt 3 ]; then
+            gh workflow run library-v2.yml --ref "$REF" -f run="$RUN" -f then="$THEN" -f attempt="$((ATTEMPT + 1))"
+            echo "Jobs were left over. Started $RUN again (attempt $((ATTEMPT + 1)))." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$RUN did not upload, so the queue stops here. Queued and not started: ${THEN:-nothing}." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
