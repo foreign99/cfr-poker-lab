@@ -1,0 +1,145 @@
+{
+  "name": "flopset2-6max-k093-4bp15",
+  "about": "Six-player flopset2 rounds that measure all fifteen four-bet pot groups (preset rake5-open-2.5bb-flopset2-lin2-k093-4bp15: the k 0.93 preset with no excludeGroups, 45 groups, pins tools/pins/6max-ac48f5b1455a-flopset2-4bp15.json, start seed 4bp-role-v1). Proposed, not started. Plan: results/flopset2/4bp15/PLAN.md. Entry 1 is a jump round at alpha 1 from the average of the measured tables of r25 to r28 with the ten unmeasured groups seeded (the averaged table becomes damped r29, the jump round r30); five counting rounds at alpha 0.35 follow (r31 to r35). Budget 8 rounds: 6 queued, 2 spare. The stop rule of record decides; v2 is reported beside it.",
+  "branch": "queue-4bp15",
+  "dataTag": "data",
+  "stopRule": "record",
+  "alphaDefault": "0.35",
+  "alphaOnOvershoot": "0.35",
+  "history": "queue/history/6max-ac48f5b1455a",
+  "entries": [
+    {
+      "id": "4bp15-jump-avg25to28",
+      "counts": false,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "1",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data",
+        "avgStart": "25-28:preset"
+      }
+    },
+    {
+      "id": "4bp15-c1",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "4bp15-c2",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "4bp15-c3",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "4bp15-c4",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    },
+    {
+      "id": "4bp15-c5",
+      "counts": true,
+      "inputs": {
+        "job": "sixmax-calibration",
+        "preset": "rake5-open-2.5bb-flopset2-lin2-k093-4bp15",
+        "flops": "39",
+        "shards": "20",
+        "threads": "4",
+        "budget": "320",
+        "start": "calibrated",
+        "maxSeconds": "1500",
+        "limit": "0",
+        "force": "false",
+        "damp": "true",
+        "alpha": "0.35",
+        "floor": "0.002",
+        "fresh": "false",
+        "publish": "true",
+        "tag": "data"
+      }
+    }
+  ]
+}
