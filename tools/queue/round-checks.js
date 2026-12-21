@@ -9,7 +9,9 @@
 //       --since <ISO time> --stages <json> --publish true|false --history <dir> --out <dir> [--threads 4]
 //       1. stages: plan, build, shard, merge succeeded; publish succeeded (publish true) or was skipped (publish false).
 //       2. bookkeeping: the newest damped round of the preset's spot in the data is the plan's table round + 1, its parent the plan's table.
+//           The new table holds no seeded start values (lib/start-seed.js).
 //       2b. pins: with a preset pinTerms file (lib/term-pins.js), every planned group uses its pinned terminal.
+//       2c. reach of the planned four-bet pot terminals, report only (never a failure).
 //       3. floor check, "since dispatch" form (results/flopset2/scripts/check-floor-since.js): samples created from --since on.
 //          Every table group must have samples since dispatch; groups that also hold older samples of another terminal are noted.
 //       4. stop rule of record and v2 (tools/flopset2/stop-rule.js) with the stop files of the two rounds before from --history.
@@ -129,6 +131,14 @@ function pinCheck(plan, presetPinTerms, pins) {
   return out;
 }
 
+// 2c. Reach (percent of deals) of each planned four-bet pot terminal and the ones under REACH_LOW_PCT. Report only. Pure.
+const REACH_LOW_PCT = 0.0033;
+function fourBetReach(plan) {
+  const rows = Object.entries(plan.terminals || {}).filter(([, t]) => /^4BP /.test(t.group || '')).map(([key, t]) => ({ group: t.group, key, reachPct: +(100 * (t.mass || 0)).toFixed(5) }))
+    .sort((a, b) => a.reachPct - b.reachPct);
+  return { limitPct: REACH_LOW_PCT, rows, low: rows.filter((r) => r.reachPct < REACH_LOW_PCT).map((r) => r.group) };
+}
+
 // 4. Stop rule of record and v2 for round k. Returns { applicable, exit, pass, v2Pass, overshoot, jump, converged, v2Converged, alarms, line, file }.
 function stopRule({ dataDir, k, preset, history, out, threads }) {
   if (k <= 1) return { applicable: false, reason: 'first damped round of the spot: no earlier table to compare with' };
@@ -175,7 +185,12 @@ function runChecks(o) {
   else {
     if (plan.table.round + 1 !== k) fail(`bookkeeping: newest damped round r${two(k)}, the plan used round ${plan.table.round}`);
     if ((D.damped.parent || null) !== (plan.table.version || null)) fail(`bookkeeping: r${two(k)} parent ${D.damped.parent}, the plan used ${plan.table.version}`);
+    const seedLeft = require(path.join(ROOT, 'lib', 'start-seed')).seededGroups(D);
+    if (seedLeft.length) fail(`bookkeeping: r${two(k)} still holds seeded start values in ${seedLeft.join(', ')}`);
   }
+  // 2c. reach of the planned four-bet pot terminals (report only, never a failure): a group whose pinned line has almost no reach is
+  // measured on floor weights only, which gave noise at r04 (results/flopset2/4bp15/PLAN.md).
+  res.reach = fourBetReach(plan);
   // 2b. pinned terminals
   try {
     const pinFile = presets[o.preset].pinTerms || null;
@@ -209,6 +224,7 @@ function summaryMd(res) {
     `| check | result |`, `| --- | --- |`,
     `| stages | ${Object.entries(res.stages || {}).map(([k, v]) => `${k} ${v}`).join(', ')} |`,
     `| pinned terminals | ${!res.pins ? 'not run' : !res.pins.file ? 'none in the preset' : res.pins.alarms.length ? 'ALARM: ' + res.pins.alarms.join('; ') : `all as ${res.pins.file}`} |`,
+    `| four-bet reach (report only) | ${!res.reach ? 'not run' : !res.reach.rows.length ? 'no four-bet group planned' : res.reach.low.length ? `under ${res.reach.limitPct}% of deals: ${res.reach.low.join(', ')}` : `all ${res.reach.rows.length} at or over ${res.reach.limitPct}% of deals (lowest ${res.reach.rows[0].group} ${res.reach.rows[0].reachPct}%)`} |`,
     `| floor (since dispatch) | ${res.floor ? (res.floor.alarms.length ? 'ALARM: ' + res.floor.alarms.join('; ') : 'no alarm') : 'not run'} |`,
     `| stop rule of record | ${!s.applicable ? (s.reason || 'not run') : s.error ? 'ERROR' : `exit ${s.exit} (${s.pass ? 'pass' : 'fail'})${s.overshoot ? ', overshoot' : ''}${s.jump ? ', jump round' : ''}`} |`,
     `| stop rule v2 (proposal) | ${s.applicable && !s.error ? (s.v2Pass ? 'pass' : 'fail') : '-'} |`,
@@ -245,5 +261,5 @@ function main() {
   return 0;
 }
 
-module.exports = { compareOutside, stageCheck, floorCheck, olderGroups, pinCheck, hashTree, summaryMd };
+module.exports = { compareOutside, stageCheck, floorCheck, olderGroups, pinCheck, fourBetReach, hashTree, summaryMd };
 if (require.main === module) { try { process.exit(main()); } catch (e) { console.error(`round-checks: ${e.message || e}`); process.exit(1); } }
