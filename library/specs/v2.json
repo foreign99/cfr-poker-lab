@@ -5,7 +5,7 @@
  "about": "Library v2: every heads-up pot of the six-player 2.5 bb tree except the ten four-bet pots that still use a flat estimate; 100 bb, rake 5% capped at 3 bb; 100 flops each (library/flops/greedy-100.json). Ranges are In review: library/ranges/v2.json names the preflop table. Match-ups are listed by how often players reach them (round 27 measure).",
  "ranges": {
   "file": "../ranges/v2.json",
-  "sha256": "81ce8a458fde3e9c461fd585520db186d2c3c464da712121e04c05e6012354e2"
+  "sha256": "08fa5678eab5ee807c62cf0e4b7b97fabf49533b3e87cde37ee4b10e9c22a708"
  },
  "trees": {
   "SRP": {
