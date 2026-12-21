@@ -9,7 +9,8 @@
 // The file: the last round's damped file with each group's two R arrays replaced by the average (4 decimals) and <pos>avg by the
 // average weighted by the last round's sample ranges (combo-weighted, normalized), as results/flopset2/scripts/avg-table.js
 // does. It records { average: { rounds, weights, guard, tables, sampleCounts } } and the guard it was built with; its version
-// (lib/realization.js dampedVersion) ends in -avgNNtoMM. Its parent is the newest damped table in --into, its rfi a preflop solve
+// (lib/realization.js dampedVersion) ends in -avgNNtoMM. A preset with startSeed adds its groups that the rounds did not measure,
+// seeded by that rule (lib/start-seed.js), and the file records { seed: { rule, groups } }. Its parent is the newest damped table in --into, its rfi a preflop solve
 // of the averaged table at the preset's iterations (--no-solve: rfi null).
 //
 // usage: node tools/avg-start.js --preset <name> --round-dir 6=<samples dir> --round-dir 7=<dir> ... --into <samples dir>
@@ -31,6 +32,7 @@ const G = require('../lib/realization-guard');
 const { flopSet } = require('../lib/flops');
 const { className } = require('../lib/equity');
 const { assertFullSolve } = require('./full-solve');
+const SEED = require('../lib/start-seed');
 
 const two = (n) => String(n).padStart(2, '0');
 const H = Array.from({ length: 169 }, (_, i) => className(i));
@@ -96,6 +98,16 @@ function averageTables(rounds) {
   return { skeleton, groups: out };
 }
 
+// Preset field startSeed (lib/start-seed.js): the preset's groups that the averaged rounds did not measure get seeded start
+// values, and the table records the rule and the source groups. Without startSeed nothing is added, as before. Pure.
+function seedStart(groups, preset) {
+  if (!preset.startSeed) return { groups, seed: null };
+  const missing = String(preset.group || '').split(',').map((g) => g.trim()).filter((g) => g && !groups[g]);
+  if (!missing.length) throw new Error(`preset startSeed ${preset.startSeed}: every group of the preset is already measured, nothing to seed`);
+  const s = SEED.seedGroups(groups, preset.startSeed, missing);
+  return { groups: s.groups, seed: { ...s.seed, note: 'seeded start values, not measured: tools/damp-table.js drops them before the next blend' } };
+}
+
 async function main() {
   const presetName = arg('preset');
   const presets = JSON.parse(fs.readFileSync(path.join(__dirname, 'presets.json'), 'utf8'))['sixmax-calibration'];
@@ -112,7 +124,8 @@ async function main() {
   for (let i = 1; i < dirs.length; i++) if (dirs[i].k !== dirs[i - 1].k + 1) throw new Error(`rounds must be consecutive, got ${dirs.map((d) => d.k).join(', ')}`);
   const t0 = Date.now();
   const rounds = dirs.map(({ k, dir }) => ({ k, ...measuredRound({ dir, k, key, P, SET, guardMode, presetGuard }) }));
-  const { skeleton, groups } = averageTables(rounds);
+  const { skeleton, groups: averaged } = averageTables(rounds);
+  const { groups, seed } = seedStart(averaged, preset);
   const into = arg('into') && arg('into') !== true ? path.resolve(String(arg('into'))) : null;
   const outFile = arg('out') && arg('out') !== true ? path.resolve(String(arg('out'))) : null;
   if (!into && !outFile) throw new Error('give --into <samples dir> or --out <file>');
@@ -123,6 +136,7 @@ async function main() {
     builtFrom: 'tools/avg-start.js', note: 'averaged start table, not a damped round: the next round blends into it (alpha 1 for a jump round)' };
   const table = { ...skeleton, round, alpha: null, parent: parent ? parent.version : null, coverage: null, createdAt: new Date().toISOString(), groups, average };
   delete table.source;
+  if (seed) table.seed = seed; else delete table.seed;
   if (guard) table.floorGuard = guard; else delete table.floorGuard;
   let rfi = null;
   if (!arg('no-solve')) {
@@ -148,5 +162,5 @@ async function main() {
   return { file, version, round };
 }
 
-module.exports = { averageTables, measuredRound };
+module.exports = { averageTables, measuredRound, seedStart };
 if (require.main === module) main().then(() => process.exit(0)).catch((e) => { console.error(`avg-start: ${e.message || e}`); process.exit(1); });

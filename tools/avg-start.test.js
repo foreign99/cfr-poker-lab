@@ -35,6 +35,29 @@ const t = RZ.loadDampedTable('k', { dir });
 check('averaged start: version damped-r11-<sha>-avg06to10, the average is in damped.average', /^damped-r11-[0-9a-f]{12}-avg06to10$/.test(t.version) && t.damped.average.rounds.length === 5, t.version);
 const text = fs.readFileSync(path.join(dir, 'k', 'damped', 'r10.json'), 'utf8');
 check('a file without average keeps the old version form', RZ.dampedVersion(text, 10, JSON.parse(text)) === `damped-r10-${require('crypto').createHash('sha1').update(text).digest('hex').slice(0, 12)}`);
+// start seed (lib/start-seed.js, preset startSeed): the preset's unmeasured groups are seeded by role and recorded
+{
+  const { seedStart } = require('./avg-start');
+  const SEED = require('../lib/start-seed');
+  const g4 = (ip, oop, vi, vo) => ({ n: 39, ip, oop, [ip]: arr(vi), [oop]: arr(vo) });
+  const base = { '4BP UTG vs BB': g4('UTG', 'BB', 1.0, 0.7), '4BP HJ vs BB': g4('HJ', 'BB', 1.1, 0.7), '4BP CO vs BB': g4('CO', 'BB', 1.2, 0.8), '4BP BTN vs BB': g4('BTN', 'BB', 1.3, 0.8), '4BP BB vs SB': g4('BB', 'SB', 0.9, 1.05) };
+  const preset = { startSeed: '4bp-role-v1', group: [...Object.keys(base), '4BP CO vs SB', '4BP BTN vs CO'].join(',') };
+  const s = seedStart(base, preset);
+  const vsSb = s.groups['4BP CO vs SB'], oopFb = s.groups['4BP BTN vs CO'];
+  check('seed: four-bettor in position (CO vs SB): CO row = mean of the four vs-BB four-bettor rows, SB row = mean of their BB rows', vsSb.ip === 'CO' && vsSb.oop === 'SB' && vsSb.CO[0] === 1.15 && vsSb.SB[0] === 0.75 && vsSb.n === 0, `${vsSb.CO[0]} ${vsSb.SB[0]}`);
+  check('seed: four-bettor out of position (BTN vs CO): caller BTN = BB row of 4BP BB vs SB, four-bettor CO = its SB row', oopFb.ip === 'BTN' && oopFb.oop === 'CO' && oopFb.BTN[3] === base['4BP BB vs SB'].BB[3] && oopFb.CO[3] === base['4BP BB vs SB'].SB[3]);
+  check('seed: the table records the rule, each group\'s role and sources, and the measured groups are unchanged', s.seed.rule === '4bp-role-v1' && s.seed.groups['4BP CO vs SB'].fourBettor === 'ip' && s.seed.groups['4BP BTN vs CO'].from.join() === '4BP BB vs SB'
+    && s.groups['4BP UTG vs BB'] === base['4BP UTG vs BB'] && !base['4BP CO vs SB']);
+  check('seed: seededGroups names only the seeded groups', SEED.seededGroups({ groups: s.groups }).join() === '4BP BTN vs CO,4BP CO vs SB');
+  check('seed: no startSeed in the preset adds nothing', seedStart(base, { group: preset.group }).groups === base && seedStart(base, { group: preset.group }).seed === null);
+  let err = null; try { seedStart(base, { ...preset, startSeed: 'nope' }); } catch (e) { err = e.message; }
+  check('seed: an unknown rule is refused', /unknown start seed rule/.test(err || ''), err);
+  err = null; try { seedStart(base, { ...preset, group: Object.keys(base).join(',') }); } catch (e) { err = e.message; }
+  check('seed: a startSeed with nothing to seed is refused', /nothing to seed/.test(err || ''), err);
+  err = null; try { seedStart(base, { ...preset, group: [...Object.keys(base), '3BP CO vs SB'].join(',') }); } catch (e) { err = e.message; }
+  check('seed: only four-bet pot groups can be seeded', /not a four-bet pot group/.test(err || ''), err);
+  check('seed: roles follow the preflop order (opener = the earlier seat)', SEED.roles('4BP HJ vs UTG').fourBettor === 'oop' && SEED.roles('4BP UTG vs SB').fourBettor === 'ip' && SEED.roles('4BP BB vs SB').fourBettor === 'oop');
+}
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
