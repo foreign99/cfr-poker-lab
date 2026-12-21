@@ -66,7 +66,8 @@ const bname = (s) => (s.board.join ? s.board.join('') : String(s.board));
 const PAYOFF = Dk.d.payoff === 'linear' ? 'linear' : 'share', GUARD = Dk.d.floorGuard || null;
 if ((P.payoff === 'linear' ? 'linear' : 'share') !== PAYOFF) alarms.push(`preset ${PRESET} payoff ${P.payoff || 'share'}, D_k payoff ${PAYOFF}`);
 const sig = (d) => JSON.stringify([d.payoff === 'linear' ? 'linear' : 'share', d.floorGuard || null, d.shrink || null, Object.keys(d.groups).sort()]);
-// jump round: payoff, guard, shrink or group set differs from D_{k-1}, or D_{k-1} is an averaged start table (tools/avg-start.js).
+// jump round: payoff, guard, shrink or group set differs from D_{k-1}, or D_{k-1} is an averaged start table (tools/avg-start.js,
+// with or without seeded groups). A round after a jump compares two measured tables of the same groups, so it counts as usual.
 // It can pass, but never counts toward convergence.
 const jump = sig(Dk.d) !== sig(Dp.d) || !!Dp.d.average;
 const sam = RZ.loadSamples(KEY, { dir }).filter((s) => s.group && Date.parse(s.createdAt) > Date.parse(Dp.d.createdAt) && (s.payoff || 'share') === PAYOFF);
@@ -105,7 +106,10 @@ const EXCLUDE_FROM_ROUND = 5;
 const EXCL = round >= EXCLUDE_FROM_ROUND ? preset.excludeGroups || [] : [];
 const leaked = EXCL.filter((g) => Dk.d.groups[g] || T.groups[g]);
 if (leaked.length) alarms.push(`excluded group(s) in D_k or T_k: ${leaked.join(', ')}`);
-const prevT = { groups: Object.fromEntries(Object.entries(Dp.d.groups).filter(([g]) => !EXCL.includes(g))), ...(Dp.d.estimator ? { estimator: Dp.d.estimator } : {}) };
+// Seeded groups of D_{k-1} (lib/start-seed.js, an averaged start table): tools/damp-table.js drops them before the blend, so the
+// rebuild does too; they count as new groups this round (no lag row: a seed is not a measured value to lag against).
+const SEEDED = Object.keys(Dp.d.groups).filter((g) => Dp.d.groups[g] && Dp.d.groups[g].seed);
+const prevT = { groups: Object.fromEntries(Object.entries(Dp.d.groups).filter(([g]) => !EXCL.includes(g) && !SEEDED.includes(g))), ...(Dp.d.estimator ? { estimator: Dp.d.estimator } : {}) };
 const rebuilt = RZ.dampGroupTables(prevT, T, Dk.d.alpha);
 const same = JSON.stringify(rebuilt.groups) === JSON.stringify(Dk.d.groups);
 if (!same && round > 1) alarms.push(`D_k is not dampGroupTables(D_{k-1}, T_k, ${Dk.d.alpha}) of the round's samples`);
@@ -114,9 +118,9 @@ if (!same && round > 1) alarms.push(`D_k is not dampGroupTables(D_{k-1}, T_k, ${
 const boards = [...new Set(sam.map(bname))];
 const jk = boards.map((b) => tableOf(b));
 const lag = [];
-const newGroups = Object.keys(T.groups).filter((g) => !Dp.d.groups[g]); // added this round: no D_{k-1} value to lag against
+const newGroups = Object.keys(T.groups).filter((g) => !Dp.d.groups[g] || SEEDED.includes(g)); // added this round: no measured D_{k-1} value to lag against
 for (const [g, t] of Object.entries(T.groups)) for (const pos of [t.ip, t.oop]) {
-  if (!Dp.d.groups[g]) continue;
+  if (newGroups.includes(g)) continue;
   const v = jk.map((x) => x.groups[g][pos + 'avg']), m = v.reduce((s, y) => s + y, 0) / v.length, n = v.length;
   const se = Math.sqrt(((n - 1) / n) * v.reduce((s, y) => s + (y - m) ** 2, 0));
   const d = t[pos + 'avg'] - Dp.d.groups[g][pos + 'avg'];
@@ -210,7 +214,7 @@ async function solveTable(table, tag) {
   const v2 = V2.evaluate({ k: lag, p1: prev ? prev.lag.rows : null, p2: prev2 ? prev2.lag.rows : null, look, alpha: Dk.d.alpha, alarms });
   const v2PrevPass = !!(prev && prev.v2 && prev.v2.pass);
   v2.converged = round >= 4 && v2.pass && !jump && v2PrevPass && !prevJump && prev.alpha === Dk.d.alpha && round - 1 >= V2_FIRST_OUT_OF_SAMPLE;
-  const res = { spotKey: KEY, preset: PRESET, round, againstParent, alpha: Dk.d.alpha, payoff: PAYOFF, floorGuard: GUARD, jump, newGroups, excludedGroups: EXCL, flopSet: SET ? SET.name : null, samples: sam.length, dkRebuiltIdentical: same, alarms,
+  const res = { spotKey: KEY, preset: PRESET, round, againstParent, alpha: Dk.d.alpha, payoff: PAYOFF, floorGuard: GUARD, jump, newGroups, seededInParent: SEEDED, excludedGroups: EXCL, flopSet: SET ? SET.name : null, samples: sam.length, dkRebuiltIdentical: same, alarms,
     lag: lagRes, lookAhead: look, pass, overshoot, converged, v2, limits: { SHARE_LIMIT, RFI_LIMIT, Z_ALL, Z_MAX, ...L, FLIP_MIN, old60: { SAME_MAX, POS_MIN, POS_MAX, ALT_MAX } } };
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, `stop-r${two(round)}.json`), JSON.stringify(res, null, 1));

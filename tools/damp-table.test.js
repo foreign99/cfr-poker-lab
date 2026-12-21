@@ -129,6 +129,27 @@ const cli = (args, cwd) => spawnSync(process.execPath, [path.join(__dirname, 'da
       && RZ.withoutGroups(E1, [gC]).version !== E1.version && !RZ.withoutGroups(E1, [gC]).groups[gC] && !!E1.groups[gC]);
   }
 
+  // ---- seeded groups (lib/start-seed.js): dropped from D_{k-1}, so D_k holds T_k for them at any alpha; unmeasured is refused ----
+  {
+    const e = dirOf('seed');
+    fill(e, ['t1', 't2'], 20);
+    await run(e, { version: null, round: 0 });
+    const S1 = load(e);
+    const raw = JSON.parse(fs.readFileSync(path.join(damped(e), 'r01.json'), 'utf8'));
+    raw.round = 2; raw.parent = S1.version; raw.createdAt = '2026-12-01T12:00:00Z';
+    raw.groups[gC] = { ...raw.groups[gC], CO: raw.groups[gC].CO.map(() => 9), seed: { rule: '4bp-role-v1', fourBettor: 'ip', from: ['test'] } };
+    fs.writeFileSync(path.join(damped(e), 'r02.json'), JSON.stringify(raw));
+    const S2 = load(e);
+    fill(e, ['t1', 't2'], 4, 0.5, '2026-12-02T00:00:00Z');
+    const both = termsOf(['t1', 't2'], 0.5);
+    check('seed: a round that does not measure a seeded group is refused, nothing written', await rejects(() => run(e, { version: S2.version, round: 2 }, { terminals: R2, alpha: 0.5 }), /seeded group\(s\) without samples this round: SRP CO vs BB/) && dampedFiles(e).length === 2);
+    await run(e, { version: S2.version, round: 2 }, { terminals: both, alpha: 0.5 });
+    const S3 = load(e);
+    const T3 = RZ.buildGroupTable(KEY, { dir: e, rIp: 1, rOop: 0.88, currentRanges: { t1: both.t1.flop.ranges, t2: both.t2.flop.ranges }, onlyCurrent: true });
+    check('seed: the seeded group takes T_k whole at alpha 0.5 (the seed value 9 does not survive)', JSON.stringify(S3.groups[gC].CO) === JSON.stringify(T3.groups[gC].CO) && !S3.groups[gC].CO.includes(9) && !S3.groups[gC].seed, `${S3.groups[gC].CO[RZ_IDX_AA]} vs T ${T3.groups[gC].CO[RZ_IDX_AA]}`);
+    check('seed: the other group blends at 0.5 as before', close(S3.groups[gB].BTN[0], S2.groups[gB].BTN[0] + 0.5 * (T3.groups[gB].BTN[0] - S2.groups[gB].BTN[0])) && S3.damped.parent === S2.version);
+  }
+
   // ---- never overwrites ----
   check('never overwrites: a stale plan is refused by the parent check', await rejects(() => run(d, { version: prev.version, round: 1 }, { terminals: R2 }), /plan used/));
   {

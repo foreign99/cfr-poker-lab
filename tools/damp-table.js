@@ -45,6 +45,7 @@ const six = require('../engines/sixmax-preflop');
 const B = require('../lib/realization-balanced');
 const S = require('../lib/realization-shrink');
 const G = require('../lib/realization-guard');
+const SEED = require('../lib/start-seed');
 const { className } = require('../lib/equity');
 const { assertFullSolve } = require('./full-solve');
 
@@ -161,7 +162,10 @@ async function runDamp(o) {
   // table does not carry them on (a group only in D_{k-1} is otherwise kept), and from T_k in case old samples of theirs match.
   const exclude = o.excludeGroups || [];
   const prevFile = RZ.loadDampedTable(key, { dir });
-  const prev = RZ.withoutGroups(prevFile, exclude);
+  // Seeded groups (lib/start-seed.js, an averaged start table) hold start values, never blended. They are dropped from D_{k-1} like
+  // an excluded group, so D_k takes T_k's values for them whatever alpha is; a round that did not measure one is refused below.
+  const seeded = SEED.seededGroups(prevFile);
+  const prev = RZ.withoutGroups(prevFile, [...exclude, ...seeded]);
   if (prev && JSON.stringify(shrinkOf(prev.shrink)) !== JSON.stringify(shrink) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses the ${S.describe(shrinkOf(prev.shrink))} shrink, this round ${S.describe(shrink)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && (prev.payoff || 'share') !== payoff && alpha !== 1) throw refuse(`the newest damped table in ${dir} comes from ${prev.payoff || 'share'} payoff rounds, this round uses ${payoff}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && JSON.stringify(guardOf(prev.floorGuard)) !== JSON.stringify(guard) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses floor guard ${G.describe(guardOf(prev.floorGuard))}, this round ${G.describe(guard)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
@@ -175,6 +179,8 @@ async function runDamp(o) {
   // mixK: the plan's (from its flop set), so m = n / (n + mixK) can stay at its 20-flop value with a larger set. Absent: the default.
   const T = RZ.withoutGroups(RZ.buildGroupTable(key, { ...sp.rz, dir, currentRanges, onlyCurrent: true, estimator, ...(o.mixK !== undefined ? { mixK: Number(o.mixK) } : {}), ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) }), exclude);
   if (!T || !Object.keys(T.groups).length) throw refuse('no samples with the round\'s ranges: nothing written');
+  const unmeasuredSeed = seeded.filter((g) => !T.groups[g] && !exclude.includes(g));
+  if (unmeasuredSeed.length) throw refuse(`seeded group(s) without samples this round: ${unmeasuredSeed.join(', ')}; their start values would go unmeasured: nothing written`);
   const round = prev ? prev.damped.round + 1 : 1;
   if (fs.existsSync(path.join(RZ.spotDir(key, { dir }), 'damped', `r${two(round)}.json`))) throw refuse(`damped table r${two(round)} exists`);
   const incomparable = iterationsMismatch(prev, sp.iterations);
