@@ -119,6 +119,14 @@
       "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "flopset2-a", "payoff": "linear" },
       "group": "SRP BTN vs BB,SRP BB vs SB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BTN vs SB,SRP CO vs SB,SRP UTG vs SB,SRP HJ vs SB,SRP BTN vs HJ,3BP BB vs SB,3BP BTN vs BB,3BP BTN vs CO,3BP BTN vs HJ,3BP BTN vs SB,3BP CO vs HJ,3BP CO vs BB,3BP CO vs SB,3BP CO vs UTG,3BP HJ vs UTG,3BP BTN vs UTG,3BP HJ vs SB,3BP HJ vs BB,3BP UTG vs SB,3BP UTG vs BB,SRP BTN vs CO,SRP BTN vs UTG,SRP CO vs HJ,SRP CO vs UTG,SRP HJ vs UTG,4BP BB vs SB,4BP BTN vs BB,4BP CO vs BB,4BP HJ vs BB,4BP UTG vs BB"
     },
+    "rake5-open-2.5bb-flopset2-lin2-k093-4bp15": {
+      "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb, data set flopset2-a: rake5-open-2.5bb-flopset2-lin2-k093 with all fifteen four-bet pot groups measured (45 groups, no excludeGroups). The ten groups that were flat R start from seeded values (startSeed 4bp-role-v1, lib/start-seed.js) in the averaged start table; the damp step drops the seed. Same spot key; the group set grows, so its first round is a jump round at alpha 1. results/flopset2/4bp15/PLAN.md",
+      "estimator": "balanced", "iterations": 3000, "flopSet": "flopset2-a39", "floorGuard": { "name": "discount", "k": 0.93, "tiny": 0.05 },
+      "startSeed": "4bp-role-v1",
+      "pinTerms": "pins/6max-ac48f5b1455a-flopset2-4bp15.json",
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "flopset2-a", "payoff": "linear" },
+      "group": "SRP BTN vs BB,SRP BB vs SB,SRP CO vs BB,SRP HJ vs BB,SRP UTG vs BB,SRP BTN vs SB,SRP CO vs SB,SRP UTG vs SB,SRP HJ vs SB,SRP BTN vs HJ,3BP BB vs SB,3BP BTN vs BB,3BP BTN vs CO,3BP BTN vs HJ,3BP BTN vs SB,3BP CO vs HJ,3BP CO vs BB,3BP CO vs SB,3BP CO vs UTG,3BP HJ vs UTG,3BP BTN vs UTG,3BP HJ vs SB,3BP HJ vs BB,3BP UTG vs SB,3BP UTG vs BB,SRP BTN vs CO,SRP BTN vs UTG,SRP CO vs HJ,SRP CO vs UTG,SRP HJ vs UTG,4BP BB vs SB,4BP BTN vs BB,4BP CO vs BB,4BP HJ vs BB,4BP UTG vs BB,4BP BTN vs CO,4BP BTN vs HJ,4BP BTN vs SB,4BP BTN vs UTG,4BP CO vs HJ,4BP CO vs SB,4BP CO vs UTG,4BP HJ vs SB,4BP HJ vs UTG,4BP UTG vs SB"
+    },
     "queue-test": {
       "title": "Queue test only (never real data): 6-max cash 100bb, its own data set queue-test, the 4-bet pot group with most reach, short solves, floor 0.002 and the floor guard v2. For the queue's end-to-end test with the release tag queue-test",
       "spot": { "stack": 100, "calSet": "queue-test" }, "group": "4BP BTN vs SB", "iterations": 200, "target": 5, "maxSeconds": 60, "maxExpl": 100,

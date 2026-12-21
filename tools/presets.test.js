@@ -194,6 +194,41 @@ for (const [name, p] of Object.entries(calPresets)) {
   }
 }
 
+// ---- 4bp15: the k 0.93 preset with all fifteen four-bet pot groups measured (results/flopset2/4bp15/PLAN.md) ----
+{
+  const TP = require('../lib/term-pins');
+  const SEED = require('../lib/start-seed');
+  const name = 'rake5-open-2.5bb-flopset2-lin2-k093-4bp15', p = calPresets[name], k = calPresets['rake5-open-2.5bb-flopset2-lin2-k093'];
+  check(`${name}: exists`, !!p && !!k);
+  if (p && k) {
+    const { title, excludeGroups, group, pinTerms, startSeed, ...rest } = p;
+    const { title: tk, excludeGroups: ek, group: gk, pinTerms: pk, ...restK } = k;
+    check(`${name}: estimator, iterations, flop set, guard and spot equal to the k093 preset`, JSON.stringify(rest) === JSON.stringify(restK));
+    const key = T6.spotKey(T6.normalizeParams(p.spot));
+    check(`${name}: the same spot key as the k093 preset (6max-ac48f5b1455a), so its rounds go on from r29`, key === T6.spotKey(T6.normalizeParams(k.spot)) && key === '6max-ac48f5b1455a', key);
+    check(`${name}: no excludeGroups`, excludeGroups === undefined);
+    const groups = String(group).split(','), four = [...new Set(T6.buildTree(T6.normalizeParams(p.spot)).nodes.filter((n) => n.group && n.group.startsWith('4BP')).map((n) => n.group))];
+    const want = new Set([...String(gk).split(','), ...ek]);
+    check(`${name}: the 35 groups of the k093 preset plus its 10 excluded ones, each once (45); every tree four-bet group is in`, groups.length === 45 && new Set(groups).size === 45 && groups.every((g) => want.has(g)) && four.every((g) => groups.includes(g)), `${groups.length} groups`);
+    check(`${name}: 45 groups x 39 flops = 1,755 jobs`, groups.length * 39 === 1755);
+    check(`${name}: start seed 4bp-role-v1 (lib/start-seed.js) for the ten groups the k093 rounds did not measure`, startSeed === '4bp-role-v1' && SEED.RULES.includes(startSeed));
+    let pins = null; try { pins = TP.loadPins(pinTerms); } catch (e) { /* reported below */ }
+    check(`${name}: pin file ${pinTerms} covers exactly the 45 groups, for this spot`, !!pins && pins.spotKey === key && Object.keys(pins.groups).length === 45 && groups.every((g) => pins.groups[g]));
+    if (pins) {
+      const old = TP.loadPins(pk);
+      check(`${name}: the 35 old pins are unchanged`, Object.entries(old.groups).every(([g, t]) => pins.groups[g] === t));
+      const nodes = T6.buildTree(T6.normalizeParams(p.spot)).nodes;
+      const bad = ek.filter((g) => {
+        const n = nodes.find((x) => x.terminal && x.id === pins.groups[g]);
+        if (!n || n.group !== g) return true;
+        const raises = n.history.filter((h) => /^(Raise|Allin)/.test(h.label));
+        return raises.length !== 3 || raises[0].pos !== raises[2].pos; // main line: the opener makes the four-bet
+      });
+      check(`${name}: each of the ten new pins is a terminal of its group on the main line (opener four-bets, three-bettor calls)`, !bad.length, bad.join(', '));
+    }
+  }
+}
+
 // ---- 6-max terminals in the game tree (no solve) ----
 const trees = new Map();
 for (const [name, p] of Object.entries(reportPresets)) {

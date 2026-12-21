@@ -53,6 +53,7 @@ on:
           - rake5-open-2.5bb-flopset2-lin-holdout
           - rake5-open-2.5bb-flopset2-lin2
           - rake5-open-2.5bb-flopset2-lin2-k093
+          - rake5-open-2.5bb-flopset2-lin2-k093-4bp15
           - rake5-open-3bb-3bet
           - queue-test
           - smoke
@@ -151,6 +152,7 @@ on:
       - lib/realization-guard.test.js
       - lib/term-pins.js
       - lib/term-pins.test.js
+      - lib/start-seed.js
       - tools/pins/**
       - tools/avg-start.js
       - tools/avg-start.test.js
