@@ -40,7 +40,10 @@ jobs:
           done
           if [ "$busy" != 0 ]; then echo "Precompute has $busy run(s) queued or in progress: not starting yet." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           runs() { gh api "repos/$GH_REPO/actions/workflows/library-v3.yml/runs?per_page=1" --jq '.total_count'; }
-          if [ "$(runs)" = 0 ]; then
+          # a failed lookup stops here, so it can neither start a second chain nor turn this workflow off
+          had=$(runs)
+          case "$had" in ''|*[!0-9]*) echo "::error::could not count Library v3 runs ('$had')"; exit 1 ;; esac
+          if [ "$had" = 0 ]; then
             gh workflow run library-v3.yml --ref library-v3 -f run=pilot -f then=batch-1,batch-2,batch-3,batch-4,batch-5,batch-6,batch-7 -f attempt=1
             # wait until the run shows, so a check queued behind this one sees it and does not start a second chain
             for i in $(seq 1 24); do [ "$(runs)" != 0 ] && break; sleep 5; done
