@@ -1,0 +1,191 @@
+name: Order solves
+
+# Flop solves that settle the order of hands in the charts facing a three-bet (spec order-sets/facing-3bet-v1.json,
+# tools/order-set.js), on GitHub-hosted runners. Same engine, tree and target as the 4bp15 rounds.
+#   push to order-solves   unit tests and the engine build, no solve
+#   mode check             the same, and one flop of one chart on one runner (artifact order-check, 30 days)
+#   mode solve             936 solves on 20 runners, about 90 minutes (artifact order-facing-3bet-v1, 90 days)
+# Solve refuses to start while a Precompute or Library run is queued or in progress. Nothing is published: no job may
+# write to the repository or to a release. Missing solves fail the merge; "Re-run failed jobs" solves a failed shard again.
+# Start: gh workflow run order-solves.yml --ref order-solves -f mode=solve
+on:
+  push:
+    branches: [order-solves]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check = tests, build and one flop; solve = the full set
+        type: choice
+        options: [check, solve]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: order-solves
+  cancel-in-progress: false
+
+env:
+  SPEC: order-sets/facing-3bet-v1.json
+  SHARDS: 20
+  THREADS: 4
+  BUDGET_MIN: 320
+
+jobs:
+  plan:
+    name: Tests and plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Refuse while Precompute or Library is queued or running
+        if: inputs.mode == 'solve'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          busy=0
+          for s in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GH_REPO/actions/runs?status=$s&per_page=100" --jq '[.workflow_runs[] | select(.path | test("/(precompute|library)"))] | length')
+            busy=$((busy + n))
+          done
+          if [ "$busy" != 0 ]; then echo "::error::$busy Precompute or Library run(s) queued or in progress: not starting. Run this again when they have finished."; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Unit tests
+        run: |
+          node tools/order-set.test.js
+          node lib/realization-floor.test.js
+      - name: Plan
+        id: plan
+        run: node tools/order-set.js plan --spec "$SPEC" --shards "$SHARDS" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (stable)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engines/postflop/rs
+      - name: Build
+        run: cargo build --release --locked --manifest-path engines/postflop/rs/Cargo.toml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: order-engine
+          path: engines/postflop/rs/target/release/postflop-engine
+          if-no-files-found: error
+          retention-days: 7
+
+  one-flop:
+    name: One flop
+    needs: [plan, build]
+    if: inputs.mode == 'check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: order-engine
+          path: ${{ runner.temp }}/bin
+      - name: Solve one flop of CO vs BTN
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+        run: |
+          chmod +x "$POSTFLOP_BIN"
+          node tools/order-set.js solve --spec "$SPEC" --out out --threads "$THREADS" --only CO-vs-BTN-3BP:KsJs9s,CO-vs-BTN-4BP:KsJs9s
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: order-check
+          path: out
+          if-no-files-found: error
+          retention-days: 30
+
+  shard:
+    name: Shard ${{ matrix.name }}
+    needs: [plan, build]
+    if: inputs.mode == 'solve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: order-engine
+          path: ${{ runner.temp }}/bin
+      - name: Solve
+        env:
+          POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
+          SHARD: ${{ matrix.shard }}
+        run: |
+          chmod +x "$POSTFLOP_BIN"
+          node tools/order-set.js solve --spec "$SPEC" --out out --shard "$SHARD" --threads "$THREADS" --budgetMin "$BUDGET_MIN"
+      # Also after a failure or the time limit: the merge takes every flop that is done.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: order-shard-${{ matrix.name }}
+          path: out
+          overwrite: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  merge:
+    name: Merge
+    needs: [plan, shard]
+    if: ${{ !cancelled() && inputs.mode == 'solve' && needs.plan.result == 'success' && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: order-shard-*
+          path: shards
+      - name: Merge (fails when a solve is missing)
+        run: |
+          set -o pipefail
+          mkdir -p shards
+          node tools/order-set.js merge --spec "$SPEC" --out merged shards/*/ | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: order-facing-3bet-v1
+          path: merged
+          overwrite: true
+          if-no-files-found: warn
+          retention-days: 90
