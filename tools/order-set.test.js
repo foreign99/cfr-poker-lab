@@ -11,10 +11,14 @@ const key = (j) => `${j.pot}:${j.board}`;
 const quiet = () => {};
 
 async function main() {
-  const file = path.join(__dirname, '..', 'order-sets', 'facing-3bet-v1.json'), s = O.readSpec(file), jobs = O.jobsOf(s);
+  const read = (name) => O.readSpec(path.join(__dirname, '..', 'order-sets', `${name}.json`));
+  const s = read('facing-3bet-v1'), jobs = O.jobsOf(s), four = read('facing-4bet-v1');
   check('spec: 117 flops, 8 pots, 936 solves', s.flops.length === 117 && Object.keys(s.pots).length === 8 && jobs.length === 936);
+  check('four-bet spec: 9 pots, 1,053 solves, all four-bet pots', O.jobsOf(four).length === 1053 && Object.values(four.pots).every((p) => p.type === '4BP'));
+  check('four-bet spec: same flops, target, rake, floor and weight', ['flops', 'target', 'rakePct', 'rakeCapBb', 'floor', 'handWeight', 'maxSeconds'].every((k) => JSON.stringify(four[k]) === JSON.stringify(s[k])));
+  check('specs: every check solve is in the set', [s, four].every((x) => { const all = O.jobsOf(x).map(key); return x.check.length > 0 && x.check.every((k) => all.includes(k)); }));
   check('spec: three sets of 39 flops, each with mean weight 1', ['a', 'b', 'c'].every((x) => { const f = s.flops.filter((y) => y.set === x); return f.length === 39 && Math.abs(f.reduce((t, y) => t + y.w, 0) / 39 - 1) < 0.01; }));
-  check('spec: pot and stack add up to 100 bb each', Object.values(s.pots).every((p) => p.stack > 0 && p.pot / 2 + p.stack >= 100 && p.pot / 2 + p.stack < 101));
+  check('spec: pot and stack add up to 100 bb each', Object.values(s.pots).concat(Object.values(four.pots)).every((p) => p.stack > 0 && p.pot / 2 + p.stack >= 100 && p.pot / 2 + p.stack < 101));
   const sh = O.shardsOf(s, 20), all = sh.flatMap((x) => x.jobs.map(key));
   check('shards: every solve once', all.length === 936 && new Set(all).size === 936);
   check('shards: balanced within 5 minutes', Math.max(...sh.map((x) => x.sec)) - Math.min(...sh.map((x) => x.sec)) < 300);

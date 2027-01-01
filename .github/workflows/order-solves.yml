@@ -1,23 +1,29 @@
 name: Order solves
 
-# Flop solves that settle the order of hands in the charts facing a three-bet (spec order-sets/facing-3bet-v1.json,
-# tools/order-set.js), on GitHub-hosted runners. Same engine, tree and target as the 4bp15 rounds.
+# Flop solves that settle the order of hands in a chart (specs in order-sets/, tools/order-set.js), on GitHub-hosted
+# runners. Same engine, tree and target as the 4bp15 rounds. Input set picks the spec: facing-3bet-v1 (936 solves, about
+# two hours) or facing-4bet-v1 (1,053 solves, about 50 minutes).
 #   push to order-solves   unit tests and the engine build, no solve
-#   mode check             the same, and one flop of one chart on one runner (artifact order-check, 30 days)
-#   mode solve             936 solves on 20 runners, about 90 minutes (artifact order-facing-3bet-v1, 90 days)
+#   mode check             the same, and the spec's check solves on one runner (artifact order-check-<set>, 30 days)
+#   mode solve             the full set on 20 runners (artifact order-<set>, 90 days)
 # Solve refuses to start while a Precompute or Library run is queued or in progress. Nothing is published: no job may
 # write to the repository or to a release. Missing solves fail the merge; "Re-run failed jobs" solves a failed shard again.
-# Start: gh workflow run order-solves.yml --ref order-solves -f mode=solve
+# Start: gh workflow run order-solves.yml --ref order-solves -f set=facing-4bet-v1 -f mode=solve
 on:
   push:
     branches: [order-solves]
   workflow_dispatch:
     inputs:
       mode:
-        description: check = tests, build and one flop; solve = the full set
+        description: check = tests, build and the spec's check solves; solve = the full set
         type: choice
         options: [check, solve]
         default: check
+      set:
+        description: The spec in order-sets/
+        type: choice
+        options: [facing-3bet-v1, facing-4bet-v1]
+        default: facing-4bet-v1
 
 permissions:
   contents: read
@@ -27,7 +33,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SPEC: order-sets/facing-3bet-v1.json
+  SET: ${{ inputs.set || 'facing-4bet-v1' }}
+  SPEC: order-sets/${{ inputs.set || 'facing-4bet-v1' }}.json
   SHARDS: 20
   THREADS: 4
   BUDGET_MIN: 320
@@ -92,7 +99,7 @@ jobs:
           retention-days: 7
 
   one-flop:
-    name: One flop
+    name: Check solves
     needs: [plan, build]
     if: inputs.mode == 'check'
     runs-on: ubuntu-latest
@@ -108,15 +115,15 @@ jobs:
         with:
           name: order-engine
           path: ${{ runner.temp }}/bin
-      - name: Solve one flop of CO vs BTN
+      - name: Solve the spec's check list
         env:
           POSTFLOP_BIN: ${{ runner.temp }}/bin/postflop-engine
         run: |
           chmod +x "$POSTFLOP_BIN"
-          node tools/order-set.js solve --spec "$SPEC" --out out --threads "$THREADS" --only CO-vs-BTN-3BP:KsJs9s,CO-vs-BTN-4BP:KsJs9s
+          node tools/order-set.js solve --spec "$SPEC" --out out --threads "$THREADS" --only check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: order-check
+          name: order-check-${{ env.SET }}
           path: out
           if-no-files-found: error
           retention-days: 30
@@ -184,7 +191,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: order-facing-3bet-v1
+          name: order-${{ env.SET }}
           path: merged
           overwrite: true
           if-no-files-found: warn

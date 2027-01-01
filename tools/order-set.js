@@ -3,7 +3,7 @@
 // the pot's range, so that no hand is measured at the token weight and discounted (lib/realization-guard.js).
 // Spec: order-sets/*.json (pots with ranges, hands and flop set). Workflow: .github/workflows/order-solves.yml.
 //   node tools/order-set.js plan  --spec f.json [--shards 20]                       matrix for the workflow, minutes per shard
-//   node tools/order-set.js solve --spec f.json --out dir --shard i/n [--only pot:board,..] [--threads 4] [--budgetMin 320]
+//   node tools/order-set.js solve --spec f.json --out dir --shard i/n [--only pot:board,..|check] [--threads 4] [--budgetMin 320]
 //   node tools/order-set.js merge --spec f.json --out dir <shard dirs>              exit code 2 when solves are missing
 //   node tools/order-set.js compare --spec f.json --tolerance 0.02 <dir> <dir>      the same solves in two folders
 const fs = require('fs');
@@ -104,7 +104,7 @@ async function main() {
   } else if (cmd === 'solve') {
     let jobs;
     if (opt.only) {
-      const want = opt.only.split(','); jobs = jobsOf(s).filter((j) => want.includes(`${j.pot}:${j.board}`));
+      const want = opt.only === 'check' ? s.check : opt.only.split(','); jobs = jobsOf(s).filter((j) => want.includes(`${j.pot}:${j.board}`));
       if (jobs.length !== want.length) throw new Error(`--only names a solve that is not in the spec: ${opt.only}`);
     } else { const { index, count } = parseShard(opt.shard) || { index: 1, count: 1 }; jobs = shardsOf(s, count)[index - 1].jobs; }
     const r = await solve(s, jobs, { out: opt.out, threads: Number(opt.threads || 4), budgetMin: Number(opt.budgetMin || 0) });
