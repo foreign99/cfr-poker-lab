@@ -34,6 +34,9 @@
 //
 // First damped round of a spot with no earlier damped table (plan mode): there is nothing to blend with, so D_1 = T_1
 // (alpha 1 is stored in the file). Seeds are the way to start with a blend of two rounds.
+// Round averaging (plan field roundAverage, lib/round-average.js): D_k is the average of the rounds' values weighted by each hand's
+// own weight, in place of the alpha blend, and the table keeps the average ranges for the next plan. --alpha is refused then.
+//
 // Prints one convergence line and appends it to the GitHub job summary (GITHUB_STEP_SUMMARY).
 // Stopping rule: converged when every seat moved under 1.0 point from the previous damped solve and the measured
 // solve is within 2.0 points of it. The measured solve uses T_k laid over the previous damped table (alpha 1), so only
@@ -46,6 +49,7 @@ const B = require('../lib/realization-balanced');
 const S = require('../lib/realization-shrink');
 const G = require('../lib/realization-guard');
 const SEED = require('../lib/start-seed');
+const A = require('../lib/round-average');
 const { className } = require('../lib/equity');
 const { assertFullSolve } = require('./full-solve');
 
@@ -58,6 +62,7 @@ const refuse = (msg) => { const e = new Error(msg); e.refusal = true; return e; 
 const estimatorOf = (x) => { try { return B.estimatorSpec(x); } catch (e) { throw refuse(e.message); } };
 const shrinkOf = (x) => { try { return S.shrinkSpec(x); } catch (e) { throw refuse(e.message); } };
 const guardOf = (x) => { try { return G.guardSpec(x); } catch (e) { throw refuse(e.message); } };
+const averageOf = (x) => { try { return A.averageSpec(x); } catch (e) { throw refuse(e.message); } };
 
 // Spot, rIp, rOop and iterations that the solves use.
 function spotParams(spot, iterations) {
@@ -140,6 +145,17 @@ function freshOutOfRange(terminals, floor) {
   return { fresh, count };
 }
 
+// A round that averages by own weight needs a table that does too: one holds sums of weights, the other a blend.
+function checkRoundAverage(average, prev, o) {
+  const was = averageOf(prev && prev.roundAverage);
+  if (!average && !was) return;
+  if (!average || !was) throw refuse(`the newest damped table ${was ? 'averages' : 'does not average'} rounds by own weight, this round ${average ? 'does' : 'does not'}: nothing written`);
+  if (o.alpha !== undefined) throw refuse('a round averaged by own weight takes no --alpha');
+  if (!(o.floor > 0)) throw refuse('a round averaged by own weight needs a plan with a floor: a class outside the range has no weight without it');
+  const missing = Object.entries(o.terminals).filter(([key, t]) => !prev.groups[t.group] || !prev.averageRanges[t.group] || prev.averageRanges[t.group].key !== key).map(([, t]) => t.group);
+  if (missing.length) throw refuse(`no average on the planned terminal for ${missing.join(', ')}: nothing written`);
+}
+
 // After a round. o: { spot, spotKey, terminals: { [terminalKey]: { flop: { ranges } } }, flops, parent: { version, round },
 // dir, alpha, minCoverage, iterations, mixK, shrink }. Returns { round, file, rfi, coverage, converged }.
 // shrink: the plan's (from its flop set; lib/realization-shrink.js). A round whose shrink differs from the newest damped table's
@@ -170,6 +186,8 @@ async function runDamp(o) {
   if (prev && (prev.payoff || 'share') !== payoff && alpha !== 1) throw refuse(`the newest damped table in ${dir} comes from ${prev.payoff || 'share'} payoff rounds, this round uses ${payoff}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && JSON.stringify(guardOf(prev.floorGuard)) !== JSON.stringify(guard) && alpha !== 1) throw refuse(`the newest damped table in ${dir} uses floor guard ${G.describe(guardOf(prev.floorGuard))}, this round ${G.describe(guard)}: a switch needs alpha 1 (--alpha 1), got ${alpha}; nothing written`);
   if (prev && !B.sameEstimator(prev.estimator, estimator)) throw refuse(`the newest damped table in ${dir} uses the ${B.describe(estimatorOf(prev.estimator))} estimator, this round ${B.describe(estimator)}: refusing to blend (use --reseed to start a new seed); nothing written`);
+  const average = averageOf(o.roundAverage);
+  checkRoundAverage(average, prev, o);
   if (o.parent.round > 0) {
     if (!prevFile || prevFile.version !== o.parent.version) throw refuse(`the newest damped table in ${dir} is ${prevFile ? prevFile.version : 'missing'}, the plan used ${o.parent.version}: another round was saved in between; nothing written`);
   } else if (prev) throw refuse(`${dir} has damped table r${two(prev.damped.round)} but the plan used none: nothing written`);
@@ -186,14 +204,15 @@ async function runDamp(o) {
   const incomparable = iterationsMismatch(prev, sp.iterations);
   const used = prev ? alpha : 1; // first damped round: nothing to blend with
   const fresh = o.freshOutOfRange ? freshOutOfRange(o.terminals, o.floor) : null;
-  const D = prev ? RZ.dampGroupTables(prev, T, alpha, fresh ? { fresh: fresh.fresh } : {}) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)), ...(estimator ? { estimator } : {}) };
   // Measured = T_k laid over the previous damped table, so groups and classes this round did not solve keep their
   // damped values instead of falling back to flat (that would bias the measured gap). First round: T_k alone.
   const overD = prev ? RZ.dampGroupTables(prev, T, 1) : T;
+  const D = average ? A.averageGroups(prev, T, overD, o.terminals, o.floor) : prev ? RZ.dampGroupTables(prev, T, alpha, fresh ? { fresh: fresh.fresh } : {}) : { key, alpha: 1, groups: JSON.parse(JSON.stringify(T.groups)), ...(estimator ? { estimator } : {}) };
   const rfi = { measured: await rfiFrom(sp, overD, 'measured'), damped: await rfiFrom(sp, { ...D, info: 'damped (not saved yet)' }, 'damped') };
-  const file = RZ.saveDampedTable(key, { round, alpha: used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator, iterations: sp.iterations, ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}) }, { dir });
+  const file = RZ.saveDampedTable(key, { round, alpha: average ? null : used, parent: o.parent.version, coverage: cov.coverage, rfi, groups: D.groups, estimator, iterations: sp.iterations, ...(shrink ? { shrink } : {}), ...(payoff === 'linear' ? { payoff } : {}), ...(guard ? { floorGuard: guard } : {}),
+    ...(average ? { roundAverage: average, averageRanges: A.rangesAfter(prev, o.terminals) } : {}) }, { dir });
   const prevRfi = prev && prev.damped.rfi && prev.damped.rfi.damped;
-  let line = convergenceLine(key, round, used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test', incomparable);
+  let line = convergenceLine(key, round, average ? 'none (own-weight average)' : used, cov.coverage, rfi, prevRfi, 'first damped round: D = measured, no convergence test', incomparable);
   if (fresh) line += ` | fresh out of range: ${fresh.count} classes in ${Object.keys(fresh.fresh).length} groups`;
   report(line, [['measured', rfi.measured], ['damped', rfi.damped], ...(prevRfi ? [['previous damped', prevRfi]] : [])]);
   return { round, file, rfi, coverage: cov.coverage, converged: !incomparable && !!prevRfi && maxDiff(rfi.damped, prevRfi) < STEP_LIMIT && maxDiff(rfi.measured, prevRfi) < MEASURED_LIMIT };
@@ -395,6 +414,7 @@ async function main() {
     minCoverage: arg('minCoverage') !== undefined ? arg('minCoverage') : plan.flopWeights ? 1 : undefined, iterations: common.iterations || plan.iterations, estimator: planEstimator(plan, estimatorArg),
     ...(plan.mixK !== undefined ? { mixK: plan.mixK } : {}), ...(plan.shrink ? { shrink: plan.shrink } : {}), ...(plan.floorGuard ? { floorGuard: plan.floorGuard } : {}),
     ...(plan.excludeGroups && plan.excludeGroups.length ? { excludeGroups: plan.excludeGroups } : {}),
+    ...(plan.roundAverage ? { roundAverage: plan.roundAverage, floor: plan.floor || 0 } : {}),
     ...(arg('fresh-out-of-range') ? { freshOutOfRange: true, floor: plan.floor || 0 } : {}) });
 }
 
