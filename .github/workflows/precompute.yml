@@ -55,13 +55,17 @@ on:
           - rake5-open-2.5bb-flopset2-lin2-k093
           - rake5-open-2.5bb-flopset2-lin2-k093-4bp15
           - rake5-open-3bb-3bet
+          - level-fix-4bp
+          - level-fix-3bp4bp
+          - level-fix-check
+          - level-fix-proof
           - queue-test
           - smoke
         default: hu-100bb-srp
       flops:
-        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual; a preset with a flop set needs the set's size, 39 for the flopset2 presets)"
+        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual; a preset with a flop set needs the set's size, 39 for the flopset2 presets, 78 for level-fix-check and level-fix-proof)"
         type: choice
-        options: ["25", "49", "95", "20", "39"]
+        options: ["25", "49", "95", "20", "39", "78"]
         default: "25"
       shards:
         description: Most shards (runners) at the same time; fewer when less work is missing (free plan limit 20)
@@ -150,6 +154,8 @@ on:
       - lib/realization-shrink.test.js
       - lib/realization-guard.js
       - lib/realization-guard.test.js
+      - lib/round-average.js
+      - lib/round-average.test.js
       - lib/term-pins.js
       - lib/term-pins.test.js
       - lib/start-seed.js
@@ -186,7 +192,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js && node lib/term-pins.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js && node lib/term-pins.test.js && node lib/round-average.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         env:
@@ -450,13 +456,19 @@ jobs:
         with:
           name: cfr-data
           path: ${{ runner.temp }}/new
-      # The queue test preset must never write the real release.
+      # The queue test preset must never write the real release. The level-fix presets write their own release only, and their
+      # check and proof presets none: samples of other flops at a round's ranges would count in that round.
       - name: Check the release tag
         env:
           TAG: ${{ inputs.tag || 'data' }}
           PRESET: ${{ inputs.preset }}
         run: |
           if [ "$PRESET" = queue-test ] && [ "$TAG" = data ]; then echo "preset queue-test never publishes to the release data" >&2; exit 1; fi
+          case "$PRESET" in
+            level-fix-check|level-fix-proof) echo "preset $PRESET never publishes" >&2; exit 1 ;;
+            level-fix-*) [ "$TAG" = level-fix ] || { echo "preset $PRESET publishes to the release level-fix only" >&2; exit 1; } ;;
+            *) [ "$TAG" != level-fix ] || { echo "the release level-fix takes level-fix presets only" >&2; exit 1; } ;;
+          esac
           echo "publishing to release $TAG"
       # Merge once more with the data as it is now: another run may have published since this run's merge.
       - name: Merge with the latest data

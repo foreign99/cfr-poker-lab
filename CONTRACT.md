@@ -363,6 +363,13 @@ the release assets and starts the Pages build).
   a switch is refused unless alpha is 1. Presets `rake5-open-2.5bb-flopset2-lin` and `-lin-holdout` carry linear payoff, the guard
   and the 15 four-bet pot groups on the flopset2 keys. Without either option every sample, plan, table and damped file is
   byte-identical to before.
+- Round averaging (`lib/round-average.js`; preset field `roundAverage`): with `own-weight` the flops of a round are solved on the
+  running average of the rounds' ranges, and the damp step averages the rounds' values per class by the class's own weight in place
+  of the alpha blend (`--alpha` is refused). The damped file then has `roundAverage`, `averageRanges` `{ [group]: { key, rounds,
+  ranges } }` and `<pos>own` rows, the sums of the weights. Needs a start table with `averageRanges`, a floor and
+  `--start calibrated`. The presets `level-fix-4bp` and `level-fix-3bp4bp` use it and publish only to the release `level-fix`;
+  `level-fix-check` and `level-fix-proof` solve 78 other flops and never publish. Without the option plans, tables and damped
+  files are as before.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
