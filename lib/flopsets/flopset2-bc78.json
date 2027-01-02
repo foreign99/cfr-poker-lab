@@ -1,0 +1,320 @@
+{
+ "name": "flopset2-bc78",
+ "about": "78 boards for checks on flops that no calibration round used: the boards and weights of flopset2-b39 and of a third set built like it, none of them in flopset2-a39. mixK 19.5 keeps m at 0.8.",
+ "mixK": 19.5,
+ "shrink": "eb-group",
+ "boards": [
+  {
+   "board": "9s7s6s",
+   "w": 1.3097
+  },
+  {
+   "board": "Ts9s8h",
+   "w": 1.3532
+  },
+  {
+   "board": "JsTh3s",
+   "w": 1.2146
+  },
+  {
+   "board": "Ks7s3h",
+   "w": 1.3285
+  },
+  {
+   "board": "As8h7s",
+   "w": 1.3473
+  },
+  {
+   "board": "QsJs8h",
+   "w": 1.318
+  },
+  {
+   "board": "KsJh2d",
+   "w": 1.356
+  },
+  {
+   "board": "AsKh4d",
+   "w": 1.3613
+  },
+  {
+   "board": "AhQs5s",
+   "w": 1.3473
+  },
+  {
+   "board": "Qs6h2d",
+   "w": 1.3531
+  },
+  {
+   "board": "9s4h2s",
+   "w": 1.2109
+  },
+  {
+   "board": "Ts5h4s",
+   "w": 1.2068
+  },
+  {
+   "board": "6s5h3s",
+   "w": 1.3331
+  },
+  {
+   "board": "KsTh6d",
+   "w": 1.3381
+  },
+  {
+   "board": "As9h3d",
+   "w": 1.2277
+  },
+  {
+   "board": "QhTs7s",
+   "w": 1.1872
+  },
+  {
+   "board": "8s3s2h",
+   "w": 1.2028
+  },
+  {
+   "board": "Jh7s4s",
+   "w": 1.3424
+  },
+  {
+   "board": "Ks8s5h",
+   "w": 1.0036
+  },
+  {
+   "board": "AsJs6s",
+   "w": 0.979
+  },
+  {
+   "board": "KsQh9d",
+   "w": 1.3105
+  },
+  {
+   "board": "AsTh2d",
+   "w": 1.2236
+  },
+  {
+   "board": "Qs4h3d",
+   "w": 1.2262
+  },
+  {
+   "board": "7s5h2s",
+   "w": 1.211
+  },
+  {
+   "board": "8s6s4h",
+   "w": 1.309
+  },
+  {
+   "board": "Js9h5d",
+   "w": 1.3665
+  },
+  {
+   "board": "Ts2h2d",
+   "w": 0.477
+  },
+  {
+   "board": "Js3s3h",
+   "w": 0.4257
+  },
+  {
+   "board": "Qs4h4d",
+   "w": 0.433
+  },
+  {
+   "board": "Ks5s5h",
+   "w": 0.4973
+  },
+  {
+   "board": "As6h6d",
+   "w": 0.5526
+  },
+  {
+   "board": "7s7h2s",
+   "w": 0.4097
+  },
+  {
+   "board": "8s8h3d",
+   "w": 0.4633
+  },
+  {
+   "board": "9s9h4s",
+   "w": 0.408
+  },
+  {
+   "board": "TsTh5d",
+   "w": 0.4846
+  },
+  {
+   "board": "JsJh6s",
+   "w": 0.5106
+  },
+  {
+   "board": "QsQh7d",
+   "w": 0.4424
+  },
+  {
+   "board": "KsKh8s",
+   "w": 0.4924
+  },
+  {
+   "board": "AsAh9d",
+   "w": 0.436
+  },
+  {
+   "board": "Js8s3s",
+   "w": 1.3078
+  },
+  {
+   "board": "AhQs8s",
+   "w": 1.1914
+  },
+  {
+   "board": "Qh9s7d",
+   "w": 1.3297
+  },
+  {
+   "board": "9h5d3s",
+   "w": 1.2131
+  },
+  {
+   "board": "As6d3h",
+   "w": 1.3572
+  },
+  {
+   "board": "AhTs7s",
+   "w": 1.1954
+  },
+  {
+   "board": "Ks7s5s",
+   "w": 1.3034
+  },
+  {
+   "board": "6s5h4s",
+   "w": 1.3032
+  },
+  {
+   "board": "Th6s2s",
+   "w": 1.2294
+  },
+  {
+   "board": "KhJsTs",
+   "w": 1.2193
+  },
+  {
+   "board": "Kd8s4h",
+   "w": 1.3563
+  },
+  {
+   "board": "Qh4s2s",
+   "w": 1.1877
+  },
+  {
+   "board": "Js9s2h",
+   "w": 1.2161
+  },
+  {
+   "board": "QsJh5s",
+   "w": 1.3525
+  },
+  {
+   "board": "9s8s6h",
+   "w": 1.312
+  },
+  {
+   "board": "QdTs3h",
+   "w": 1.3538
+  },
+  {
+   "board": "AsKd9h",
+   "w": 1.3645
+  },
+  {
+   "board": "7d4h3s",
+   "w": 1.3389
+  },
+  {
+   "board": "As5s2h",
+   "w": 1.3653
+  },
+  {
+   "board": "Jh7s6s",
+   "w": 1.2148
+  },
+  {
+   "board": "Ts8h5s",
+   "w": 1.2062
+  },
+  {
+   "board": "KsQs6h",
+   "w": 1.3129
+  },
+  {
+   "board": "Ts9h4d",
+   "w": 1.3563
+  },
+  {
+   "board": "Kd3h2s",
+   "w": 1.0242
+  },
+  {
+   "board": "AhJs4s",
+   "w": 1.0083
+  },
+  {
+   "board": "8h7s2s",
+   "w": 1.3501
+  },
+  {
+   "board": "7h7d6s",
+   "w": 0.4175
+  },
+  {
+   "board": "9s5s5h",
+   "w": 0.3866
+  },
+  {
+   "board": "KhKd3s",
+   "w": 0.5201
+  },
+  {
+   "board": "As4s4h",
+   "w": 0.5234
+  },
+  {
+   "board": "QhQd8s",
+   "w": 0.4438
+  },
+  {
+   "board": "Ts6s6h",
+   "w": 0.4141
+  },
+  {
+   "board": "Js9h9d",
+   "w": 0.4617
+  },
+  {
+   "board": "3s3h2s",
+   "w": 0.5229
+  },
+  {
+   "board": "AsAh7d",
+   "w": 0.4619
+  },
+  {
+   "board": "8s8h5s",
+   "w": 0.4166
+  },
+  {
+   "board": "KdTsTh",
+   "w": 0.4522
+  },
+  {
+   "board": "JsJh4s",
+   "w": 0.5371
+  },
+  {
+   "board": "Qd2s2h",
+   "w": 0.4724
+  }
+ ]
+}
