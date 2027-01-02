@@ -1,0 +1,163 @@
+{
+ "name": "flopset2-f39",
+ "about": "Built as flopset2-d39 on another rank assignment; no board and no rank pattern of flopset2-a39, -bc78, -d39 or -e39. mixK 0: no pull.",
+ "mixK": 0,
+ "boards": [
+  {
+   "board": "QsJs9s",
+   "w": 1.1643
+  },
+  {
+   "board": "KsJh6s",
+   "w": 1.3463
+  },
+  {
+   "board": "As7s6h",
+   "w": 1.2186
+  },
+  {
+   "board": "AsQhTs",
+   "w": 1.321
+  },
+  {
+   "board": "KsQs8h",
+   "w": 1.184
+  },
+  {
+   "board": "Kh7s4s",
+   "w": 1.3382
+  },
+  {
+   "board": "Ts7h5d",
+   "w": 1.3455
+  },
+  {
+   "board": "Ts8h3d",
+   "w": 1.3484
+  },
+  {
+   "board": "8s4h2s",
+   "w": 1.3238
+  },
+  {
+   "board": "9s5h4s",
+   "w": 1.2328
+  },
+  {
+   "board": "Js5h3s",
+   "w": 1.3465
+  },
+  {
+   "board": "6h3s2s",
+   "w": 1.1615
+  },
+  {
+   "board": "As9s2h",
+   "w": 1.2179
+  },
+  {
+   "board": "Ts9s6s",
+   "w": 1.1936
+  },
+  {
+   "board": "AhJs8s",
+   "w": 1.3523
+  },
+  {
+   "board": "Qs6h4d",
+   "w": 1.3891
+  },
+  {
+   "board": "AhKs5s",
+   "w": 1.2075
+  },
+  {
+   "board": "Qs7h3d",
+   "w": 1.3619
+  },
+  {
+   "board": "KsTh2s",
+   "w": 1.3243
+  },
+  {
+   "board": "9s8h7d",
+   "w": 1.048
+  },
+  {
+   "board": "JsTh4d",
+   "w": 1.2206
+  },
+  {
+   "board": "8h6s5s",
+   "w": 1.1526
+  },
+  {
+   "board": "As4h3d",
+   "w": 1.2054
+  },
+  {
+   "board": "Qs5h2d",
+   "w": 1.3642
+  },
+  {
+   "board": "Ks9s3h",
+   "w": 1.3612
+  },
+  {
+   "board": "Js7h2d",
+   "w": 1.3651
+  },
+  {
+   "board": "3s2h2d",
+   "w": 0.4397
+  },
+  {
+   "board": "4s3s3h",
+   "w": 0.3908
+  },
+  {
+   "board": "5s4h4d",
+   "w": 0.4312
+  },
+  {
+   "board": "6s5s5h",
+   "w": 0.4493
+  },
+  {
+   "board": "7s6h6d",
+   "w": 0.4502
+  },
+  {
+   "board": "8s7s7h",
+   "w": 0.4769
+  },
+  {
+   "board": "9s8h8d",
+   "w": 0.5977
+  },
+  {
+   "board": "Ts9s9h",
+   "w": 0.4306
+  },
+  {
+   "board": "JsThTd",
+   "w": 0.4572
+  },
+  {
+   "board": "QsJsJh",
+   "w": 0.4265
+  },
+  {
+   "board": "KsQhQd",
+   "w": 0.4584
+  },
+  {
+   "board": "AsKsKh",
+   "w": 0.4302
+  },
+  {
+   "board": "AsAh2d",
+   "w": 0.4667
+  }
+ ]
+}

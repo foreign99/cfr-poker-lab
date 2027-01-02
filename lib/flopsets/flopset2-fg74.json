@@ -1,0 +1,303 @@
+{
+ "name": "flopset2-fg74",
+ "about": "The boards of flopset2-f39 and flopset2-g39 that are not in flopset2-fg4, with their weights.",
+ "mixK": 0,
+ "boards": [
+  {
+   "board": "KsJh6s",
+   "w": 1.3463
+  },
+  {
+   "board": "As7s6h",
+   "w": 1.2186
+  },
+  {
+   "board": "AsQhTs",
+   "w": 1.321
+  },
+  {
+   "board": "KsQs8h",
+   "w": 1.184
+  },
+  {
+   "board": "Kh7s4s",
+   "w": 1.3382
+  },
+  {
+   "board": "Ts7h5d",
+   "w": 1.3455
+  },
+  {
+   "board": "Ts8h3d",
+   "w": 1.3484
+  },
+  {
+   "board": "8s4h2s",
+   "w": 1.3238
+  },
+  {
+   "board": "9s5h4s",
+   "w": 1.2328
+  },
+  {
+   "board": "Js5h3s",
+   "w": 1.3465
+  },
+  {
+   "board": "6h3s2s",
+   "w": 1.1615
+  },
+  {
+   "board": "As9s2h",
+   "w": 1.2179
+  },
+  {
+   "board": "Ts9s6s",
+   "w": 1.1936
+  },
+  {
+   "board": "AhJs8s",
+   "w": 1.3523
+  },
+  {
+   "board": "Qs6h4d",
+   "w": 1.3891
+  },
+  {
+   "board": "AhKs5s",
+   "w": 1.2075
+  },
+  {
+   "board": "Qs7h3d",
+   "w": 1.3619
+  },
+  {
+   "board": "KsTh2s",
+   "w": 1.3243
+  },
+  {
+   "board": "9s8h7d",
+   "w": 1.048
+  },
+  {
+   "board": "JsTh4d",
+   "w": 1.2206
+  },
+  {
+   "board": "8h6s5s",
+   "w": 1.1526
+  },
+  {
+   "board": "As4h3d",
+   "w": 1.2054
+  },
+  {
+   "board": "Qs5h2d",
+   "w": 1.3642
+  },
+  {
+   "board": "Ks9s3h",
+   "w": 1.3612
+  },
+  {
+   "board": "Js7h2d",
+   "w": 1.3651
+  },
+  {
+   "board": "3s2h2d",
+   "w": 0.4397
+  },
+  {
+   "board": "4s3s3h",
+   "w": 0.3908
+  },
+  {
+   "board": "5s4h4d",
+   "w": 0.4312
+  },
+  {
+   "board": "6s5s5h",
+   "w": 0.4493
+  },
+  {
+   "board": "8s7s7h",
+   "w": 0.4769
+  },
+  {
+   "board": "9s8h8d",
+   "w": 0.5977
+  },
+  {
+   "board": "Ts9s9h",
+   "w": 0.4306
+  },
+  {
+   "board": "JsThTd",
+   "w": 0.4572
+  },
+  {
+   "board": "QsJsJh",
+   "w": 0.4265
+  },
+  {
+   "board": "KsQhQd",
+   "w": 0.4584
+  },
+  {
+   "board": "AsKsKh",
+   "w": 0.4302
+  },
+  {
+   "board": "AsAh2d",
+   "w": 0.4667
+  },
+  {
+   "board": "Qs8s2s",
+   "w": 1.1835
+  },
+  {
+   "board": "Js6h2s",
+   "w": 0.9317
+  },
+  {
+   "board": "Ts6h3s",
+   "w": 1.1453
+  },
+  {
+   "board": "8s7s3h",
+   "w": 1.2109
+  },
+  {
+   "board": "Js9h8d",
+   "w": 1.3592
+  },
+  {
+   "board": "AhJsTs",
+   "w": 1.2482
+  },
+  {
+   "board": "Ts7s4h",
+   "w": 1.2846
+  },
+  {
+   "board": "Ks9h7d",
+   "w": 1.221
+  },
+  {
+   "board": "As9s5s",
+   "w": 0.9875
+  },
+  {
+   "board": "AsQs4h",
+   "w": 1.303
+  },
+  {
+   "board": "Ks4h2d",
+   "w": 1.1875
+  },
+  {
+   "board": "Ks6h5s",
+   "w": 1.3215
+  },
+  {
+   "board": "Qh5s3s",
+   "w": 1.1908
+  },
+  {
+   "board": "9h3s2s",
+   "w": 1.3172
+  },
+  {
+   "board": "As8h6s",
+   "w": 1.3155
+  },
+  {
+   "board": "Js4h3d",
+   "w": 1.3283
+  },
+  {
+   "board": "KsTh8d",
+   "w": 1.333
+  },
+  {
+   "board": "Js7h5s",
+   "w": 1.1787
+  },
+  {
+   "board": "QsTh9d",
+   "w": 1.3723
+  },
+  {
+   "board": "Ah7s2s",
+   "w": 1.3245
+  },
+  {
+   "board": "9s6h4d",
+   "w": 1.3376
+  },
+  {
+   "board": "AhKs3s",
+   "w": 1.3217
+  },
+  {
+   "board": "8s5s4h",
+   "w": 1.2778
+  },
+  {
+   "board": "KsQsJh",
+   "w": 1.3547
+  },
+  {
+   "board": "Ts5h2d",
+   "w": 1.3457
+  },
+  {
+   "board": "Js2h2d",
+   "w": 0.5745
+  },
+  {
+   "board": "Qs3s3h",
+   "w": 0.4198
+  },
+  {
+   "board": "Ks4h4d",
+   "w": 0.4473
+  },
+  {
+   "board": "As5s5h",
+   "w": 0.543
+  },
+  {
+   "board": "6s6h2d",
+   "w": 0.6443
+  },
+  {
+   "board": "7s7h3s",
+   "w": 0.513
+  },
+  {
+   "board": "8s8h4d",
+   "w": 0.4981
+  },
+  {
+   "board": "9s9h5s",
+   "w": 0.5276
+  },
+  {
+   "board": "TsTh6d",
+   "w": 0.4643
+  },
+  {
+   "board": "QsQh8s",
+   "w": 0.4063
+  },
+  {
+   "board": "KsKh9s",
+   "w": 0.391
+  },
+  {
+   "board": "AsAhTd",
+   "w": 0.4386
+  }
+ ]
+}

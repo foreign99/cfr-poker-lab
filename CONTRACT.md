@@ -372,7 +372,8 @@ the release assets and starts the Pages build).
   files are as before.
 - Fixed ranges (`lib/fixed-ranges.js`; preset field `fixedRanges`, a file `tools/ranges/<name>.json`): a plan solves its pinned
   terminals on the ranges of the file in place of its preflop solve's, to check a finished chart on other flops. Each terminal
-  needs both seats in the file. Not with `roundAverage`. The presets `level-fix-pilot-first` and `-rest` use it and never publish.
+  needs both seats in the file. Not with `roundAverage`. The `level-fix-pilot-*` and `pick-once-*`
+  presets use it and never publish.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release
