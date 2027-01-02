@@ -46,6 +46,8 @@
 //          step uses it (a switch needs alpha 1). Default: none.
 // --roundAverage own-weight (or a preset field): lib/round-average.js. With --plan only: the flops are solved on the running average
 //          of the rounds' ranges, which the newest damped table holds, and the damp step averages the values by own weight. Default: none.
+// --fixedRanges <file> (or a preset field, path relative to tools/): lib/fixed-ranges.js. With --plan only: the flops are solved on the
+//          ranges of the file, for a check of a finished chart. Not with --roundAverage. Default: none.
 // --dir (or --samples-dir): sample folder (default cache/realization-samples, the folder the server reads).
 // --preset <name>: spot and options from tools/presets.json ("sixmax-calibration"); flags given on the command line win.
 //
@@ -79,6 +81,7 @@ const { assertFullSolve } = require('./full-solve');
 const { parseShard, shardSlice } = require('../lib/shard');
 const TP = require('../lib/term-pins');
 const A = require('../lib/round-average');
+const FR = require('../lib/fixed-ranges');
 
 const PRESET = (() => {
   const name = arg('preset');
@@ -108,6 +111,7 @@ const OPT = {
   flopSet: opt('flopSet', null),
   floorGuard: opt('floorGuard', null),
   roundAverage: opt('roundAverage', null),
+  fixedRanges: opt('fixedRanges', null),
   // Groups left out of the round: not planned, not solved, not in the table its preflop solves use (flat R there), and dropped from
   // the damped table the round writes (tools/damp-table.js). A preset's list, or --excludeGroups "a,b". Default none.
   excludeGroups: (() => { const x = opt('excludeGroups', []); return (Array.isArray(x) ? x : String(x).split(',')).map((s) => String(s).trim()).filter(Boolean); })(),
@@ -132,6 +136,7 @@ try { OPT.estimator = B.estimatorSpec(OPT.estimator === true ? undefined : OPT.e
 try { OPT.floorGuard = G.guardSpec(OPT.floorGuard === true ? undefined : OPT.floorGuard); } catch (e) { console.error(e.message); process.exit(1); }
 try { OPT.roundAverage = A.averageSpec(OPT.roundAverage === true ? undefined : OPT.roundAverage); } catch (e) { console.error(e.message); process.exit(1); }
 if (OPT.roundAverage && !OPT.jobs && !(OPT.plan && OPT.start === 'calibrated')) { console.error('--roundAverage needs --plan and --start calibrated'); process.exit(1); }
+if (OPT.fixedRanges && !OPT.jobs && (!OPT.plan || OPT.roundAverage)) { console.error('--fixedRanges needs --plan and no --roundAverage'); process.exit(1); }
 const P0 = six.normalizeParams(spot);
 const KEY = six.spotKey(P0);
 const PINS = (() => {
@@ -142,6 +147,10 @@ const PINS = (() => {
     if (OPT.terms !== 1) throw new Error(`pinned terminals need --terms 1, got ${OPT.terms}`);
     return p;
   } catch (e) { console.error(e.message); process.exit(1); }
+})();
+const FIXED = (() => {
+  if (!OPT.fixedRanges || OPT.jobs) return null;
+  try { return FR.loadFixedRanges(OPT.fixedRanges, KEY); } catch (e) { console.error(e.message); process.exit(1); }
 })();
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const IDX = {}; for (let i = 0; i < 169; i++) IDX[className(i)] = i;
@@ -303,6 +312,7 @@ async function runShard() {
       log(`   ${g.group}: ${(100 * g.mass).toFixed(2)}% in ${g.terms.length} terminal(s); solving ${ts.map((t) => `${t.name} pot ${t.flop.pot} stack ${t.flop.stack} (${(100 * t.mass).toFixed(2)}%)`).join('; ')}${top}`);
     }
     if (OPT.roundAverage) { chosen = onAverageRanges(chosen); log('flop ranges: running average of the rounds'); }
+    if (FIXED) { chosen = FR.onFixedRanges(chosen, FIXED); log(`flop ranges: ${OPT.fixedRanges}`); }
     if (OPT.dry) break;
 
     let jobs = [];
@@ -329,7 +339,7 @@ async function runShard() {
       const plan = { job: 'sixmax-calibration', spot, spotKey: KEY, flops, groups: picked.map((g) => g.group), count: jobs.length,
         done: chosen.length * flops.length - jobs.length, rfi: six.rfi(sol), table: parent, iterations: OPT.iterations, ...(OPT.estimator ? { estimator: OPT.estimator } : {}), ...(OPT.floor > 0 ? { floor: OPT.floor } : {}),
         ...(OPT.excludeGroups.length ? { excludeGroups: OPT.excludeGroups } : {}), ...(PINS ? { pinTerms: PINS.file } : {}),
-        ...(P0.payoff ? { payoff: P0.payoff } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}), ...(OPT.roundAverage ? { roundAverage: OPT.roundAverage } : {}),
+        ...(P0.payoff ? { payoff: P0.payoff } : {}), ...(OPT.floorGuard ? { floorGuard: OPT.floorGuard } : {}), ...(OPT.roundAverage ? { roundAverage: OPT.roundAverage } : {}), ...(FIXED ? { fixedRanges: OPT.fixedRanges } : {}),
         ...(SET ? { flopSet: SET.name, flopWeights: SET.weights, ...(SET.mixK !== undefined ? { mixK: SET.mixK } : {}), ...(SET.shrink ? { shrink: SET.shrink } : {}) } : {}), terminals, jobs: jobs.map(({ t, board }) => ({ key: t.key, board })) };
       fs.writeFileSync(OPT.plan, JSON.stringify(plan));
       log(`plan: ${jobs.length} jobs to solve, ${plan.done} samples already current; written to ${OPT.plan}`);

@@ -159,6 +159,22 @@
       "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "level-fix", "payoff": "linear" },
       "group": "3BP CO vs HJ,3BP HJ vs UTG,4BP CO vs BB,4BP HJ vs BB"
     },
+    "level-fix-pilot-first": {
+      "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb, data set level-fix (release tag level-fix only, read only): check of one three-bet pot at fixed ranges on 4 boards of two new flop sets; never with damp or publish",
+      "estimator": { "name": "balanced", "smooth": 0 }, "iterations": 3000, "flopSet": "flopset2-de4", "floor": 0.0002,
+      "floorGuard": { "name": "discount", "k": 0.85, "tiny": 0.05 }, "fixedRanges": "ranges/level-fix-pilot.json",
+      "pinTerms": "pins/6max-9e98feca6ac4-level-fix.json",
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "level-fix", "payoff": "linear" },
+      "group": "3BP CO vs HJ"
+    },
+    "level-fix-pilot-rest": {
+      "title": "6-max cash 100bb, open 2.5bb (SB 3bb), rake 5% capped at 3bb, data set level-fix (release tag level-fix only, read only): check of one three-bet pot at fixed ranges on the other 74 boards of the two sets; never with damp or publish",
+      "estimator": { "name": "balanced", "smooth": 0 }, "iterations": 3000, "flopSet": "flopset2-de74", "floor": 0.0002,
+      "floorGuard": { "name": "discount", "k": 0.85, "tiny": 0.05 }, "fixedRanges": "ranges/level-fix-pilot.json",
+      "pinTerms": "pins/6max-9e98feca6ac4-level-fix.json",
+      "spot": { "stack": 100, "open": 2.5, "sbOpen": 3, "rakePct": 5, "rakeCapBb": 3, "maxSeconds": 900, "calSet": "level-fix", "payoff": "linear" },
+      "group": "3BP CO vs HJ"
+    },
     "queue-test": {
       "title": "Queue test only (never real data): 6-max cash 100bb, its own data set queue-test, the 4-bet pot group with most reach, short solves, floor 0.002 and the floor guard v2. For the queue's end-to-end test with the release tag queue-test",
       "spot": { "stack": 100, "calSet": "queue-test" }, "group": "4BP BTN vs SB", "iterations": 200, "target": 5, "maxSeconds": 60, "maxExpl": 100,

@@ -59,13 +59,15 @@ on:
           - level-fix-3bp4bp
           - level-fix-check
           - level-fix-proof
+          - level-fix-pilot-first
+          - level-fix-pilot-rest
           - queue-test
           - smoke
         default: hu-100bb-srp
       flops:
-        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual; a preset with a flop set needs the set's size, 39 for the flopset2 presets, 78 for level-fix-check and level-fix-proof)"
+        description: "Flops. flop-report: 25, 49 or 95. sixmax-calibration: flops per group (20 is the usual; a preset with a flop set needs the set's size, 39 for the flopset2 presets, 78 for level-fix-check and level-fix-proof, 4 and 74 for level-fix-pilot-first and -rest)"
         type: choice
-        options: ["25", "49", "95", "20", "39", "78"]
+        options: ["25", "49", "95", "20", "39", "78", "4", "74"]
         default: "25"
       shards:
         description: Most shards (runners) at the same time; fewer when less work is missing (free plan limit 20)
@@ -156,6 +158,9 @@ on:
       - lib/realization-guard.test.js
       - lib/round-average.js
       - lib/round-average.test.js
+      - lib/fixed-ranges.js
+      - lib/fixed-ranges.test.js
+      - tools/ranges/**
       - lib/term-pins.js
       - lib/term-pins.test.js
       - lib/start-seed.js
@@ -192,7 +197,7 @@ jobs:
           node-version: 26
       - name: Unit tests (shards, merge, reports, presets)
         if: github.event_name == 'pull_request'
-        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js && node lib/term-pins.test.js && node lib/round-average.test.js
+        run: node tools/merge-data.test.js && node lib/reports.test.js && node tools/presets.test.js && node tools/damp-table.test.js && node lib/realization-floor.test.js && node lib/flopset.test.js && node lib/realization-shrink.test.js && node lib/realization-guard.test.js && node tools/queue/queue.test.js && node tools/avg-start.test.js && node lib/term-pins.test.js && node lib/round-average.test.js && node lib/fixed-ranges.test.js
       - name: Download the current data
         if: github.event_name != 'pull_request' && !inputs.force
         env:
@@ -465,7 +470,7 @@ jobs:
         run: |
           if [ "$PRESET" = queue-test ] && [ "$TAG" = data ]; then echo "preset queue-test never publishes to the release data" >&2; exit 1; fi
           case "$PRESET" in
-            level-fix-check|level-fix-proof) echo "preset $PRESET never publishes" >&2; exit 1 ;;
+            level-fix-check|level-fix-proof|level-fix-pilot-first|level-fix-pilot-rest) echo "preset $PRESET never publishes" >&2; exit 1 ;;
             level-fix-*) [ "$TAG" = level-fix ] || { echo "preset $PRESET publishes to the release level-fix only" >&2; exit 1; } ;;
             *) [ "$TAG" != level-fix ] || { echo "the release level-fix takes level-fix presets only" >&2; exit 1; } ;;
           esac

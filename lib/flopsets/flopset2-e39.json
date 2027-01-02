@@ -1,0 +1,163 @@
+{
+ "name": "flopset2-e39",
+ "about": "As flopset2-d39, sharing no rank pattern with it either.",
+ "mixK": 0,
+ "boards": [
+  {
+   "board": "Ks6s2s",
+   "w": 1.1739
+  },
+  {
+   "board": "Js6h3s",
+   "w": 1.3235
+  },
+  {
+   "board": "AhQs3s",
+   "w": 1.3542
+  },
+  {
+   "board": "KsQs7h",
+   "w": 1.2169
+  },
+  {
+   "board": "KsJh8s",
+   "w": 1.3205
+  },
+  {
+   "board": "AhJs5s",
+   "w": 1.2086
+  },
+  {
+   "board": "As7s4h",
+   "w": 1.2115
+  },
+  {
+   "board": "Th8s7s",
+   "w": 1.3129
+  },
+  {
+   "board": "9s8h5d",
+   "w": 1.3501
+  },
+  {
+   "board": "5s4h2s",
+   "w": 1.3286
+  },
+  {
+   "board": "Ts6s4h",
+   "w": 1.1833
+  },
+  {
+   "board": "Ts9h3d",
+   "w": 1.0147
+  },
+  {
+   "board": "Qs9h2s",
+   "w": 1.1981
+  },
+  {
+   "board": "7s3h2d",
+   "w": 1.3575
+  },
+  {
+   "board": "Qh8s6s",
+   "w": 1.1938
+  },
+  {
+   "board": "Ks5h3d",
+   "w": 1.3433
+  },
+  {
+   "board": "QsJh4s",
+   "w": 1.2114
+  },
+  {
+   "board": "AsKhTs",
+   "w": 1.3301
+  },
+  {
+   "board": "Js9h7d",
+   "w": 1.3301
+  },
+  {
+   "board": "As8h2d",
+   "w": 1.0114
+  },
+  {
+   "board": "7s6h5s",
+   "w": 1.3286
+  },
+  {
+   "board": "8s4s3s",
+   "w": 1.3113
+  },
+  {
+   "board": "QsTh5d",
+   "w": 1.263
+  },
+  {
+   "board": "Ks9h4d",
+   "w": 1.3594
+  },
+  {
+   "board": "JsTh2d",
+   "w": 1.3793
+  },
+  {
+   "board": "As9h6s",
+   "w": 1.347
+  },
+  {
+   "board": "9s2h2d",
+   "w": 0.4916
+  },
+  {
+   "board": "Ts3s3h",
+   "w": 0.4701
+  },
+  {
+   "board": "Js4h4d",
+   "w": 0.446
+  },
+  {
+   "board": "Qs5s5h",
+   "w": 0.4051
+  },
+  {
+   "board": "Ks6h6d",
+   "w": 0.4614
+  },
+  {
+   "board": "As7s7h",
+   "w": 0.418
+  },
+  {
+   "board": "8s8h2d",
+   "w": 0.5455
+  },
+  {
+   "board": "9s9h3s",
+   "w": 0.5125
+  },
+  {
+   "board": "TsTh4d",
+   "w": 0.4541
+  },
+  {
+   "board": "JsJh5s",
+   "w": 0.388
+  },
+  {
+   "board": "QsQh6d",
+   "w": 0.4985
+  },
+  {
+   "board": "KsKh7s",
+   "w": 0.3877
+  },
+  {
+   "board": "AsAh8d",
+   "w": 0.5585
+  }
+ ]
+}

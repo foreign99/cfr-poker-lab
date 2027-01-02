@@ -370,6 +370,9 @@ the release assets and starts the Pages build).
   `--start calibrated`. The presets `level-fix-4bp` and `level-fix-3bp4bp` use it and publish only to the release `level-fix`;
   `level-fix-check` and `level-fix-proof` solve 78 other flops and never publish. Without the option plans, tables and damped
   files are as before.
+- Fixed ranges (`lib/fixed-ranges.js`; preset field `fixedRanges`, a file `tools/ranges/<name>.json`): a plan solves its pinned
+  terminals on the ranges of the file in place of its preflop solve's, to check a finished chart on other flops. Each terminal
+  needs both seats in the file. Not with `roundAverage`. The presets `level-fix-pilot-first` and `-rest` use it and never publish.
 - Every publish also uploads `cfr-data-run<run number>.tar.gz` (a copy of that run's `cfr-data.tar.gz`) to the release,
   so the samples of each round stay recoverable; `fetch-data.js` reads only `cfr-data.tar.gz` and `manifest.json`.
 - The step that starts the Pages build runs only in `mortennordbye/cfr-poker-lab`; a fork publishes its data release

@@ -1,0 +1,23 @@
+{
+ "name": "flopset2-de4",
+ "about": "Four boards of flopset2-d39 and flopset2-e39 with their weights, to check a run before the other 74.",
+ "mixK": 0,
+ "boards": [
+  {
+   "board": "KsJs5s",
+   "w": 1.1978
+  },
+  {
+   "board": "6s6h4d",
+   "w": 0.448
+  },
+  {
+   "board": "7s3h2d",
+   "w": 1.3575
+  },
+  {
+   "board": "JsJh5s",
+   "w": 0.388
+  }
+ ]
+}
